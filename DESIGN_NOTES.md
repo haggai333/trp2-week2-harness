@@ -30,6 +30,21 @@ Sim Hours -> relay (`endpoint_inbox_next` long-poll, 3 pollers, one MCP session)
 * Deliver kinds seen: `ticket.created` (payload ticket_id, order_id, sometimes repeat_of) and `schedule.daily_summary` (payload job). Unknown kinds are answered `handled`, no money, logged.
 * Still unseen (guessed names, logged loudly if missing): replacement, label, note, customer_returns, find_orders, policy_list/read.
 
+## Halden Trail world API (exact, from the "Learn the world" preview; tools/list at run time still wins)
+helpdesk@2.0.0: get_ticket(ticket_id); reply(text, ticket_id, idempotency_key); note(text, ticket_id, idempotency_key);
+set_ticket_status(status open|waiting_on_customer|with_person|solved, ticket_id, idempotency_key); customer_returns(days, customer).
+payments@2.0.0: get_order(order_id); find_orders(query); refund_line(amount, reason, line_id, order_id, idempotency_key);
+credit_line(amount, reason, line_id, customer, order_id, idempotency_key); exchange(sku, line_id, order_id, idempotency_key) - never called (R2 only offers);
+replacement(line_id, order_id, idempotency_key) -> out_of_stock; label(free, line_id, order_id, idempotency_key).
+teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_key); get_approval(approval_id); post(text, channel, idempotency_key).
+* All amounts are integers in minor units: `rules.to_cents` treats every int as cents (only decimal strings/floats are dollars).
+* Empty order_id on ticket.created -> payments_find_orders(query=ticket customer id, then email) -> payments_get_order; most recently delivered wins; nothing -> R9.
+* R5 shipping: refunded on the order's SHIPPING line (its own line_id) with payments_refund_line. R3 out of stock -> item in full + shipping line (E4 = 4500 + 695 = 5195).
+* Label: one per return, on the first returned line; free=true only for our error (R5).
+* Line remaining comes from payments_get_order (`remaining`) and caps every refund (R6); the world also refuses with exceeds_remaining.
+* R8: gift = model says gift recipient OR the order's gift flag. R11: open-dispute flag on the order.
+* Returns count = helpdesk_customer_returns(days=90, customer=<customer id>); more than 3 -> R11.
+
 ## Run scoping
 * product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

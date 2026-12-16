@@ -38,66 +38,71 @@ async def _try(w, logical, args, **kw):
         return None
 
 
-async def load_order(w, order_id: str | None, email: str | None):
-    """Return (raw_order or None)."""
+def _order_ids(res) -> list[str]:
+    """payments_find_orders -> order ids (accepts ids or order objects)."""
+    items = _list(res or {}, "order_ids", "orders", "results", "items", "matches")
+    out = []
+    for it in items:
+        oid = it if isinstance(it, str) else (it.get("order_id") or it.get("id") if isinstance(it, dict) else None)
+        if oid:
+            out.append(str(oid))
+    return out
+
+
+async def load_order(w, order_id: str | None, customer: str | None, email: str | None = None):
+    """payments_get_order(order_id). With no order id: payments_find_orders(query=customer id, then email);
+    if several match, the most recently delivered. None -> R9."""
     if order_id:
-        try:
-            r = await w.call("get_order", {"order_id": order_id})
-            if r and (r.get("order") or r.get("lines") or r.get("items") or r.get("order_id")):
-                return r.get("order", r)
-        except ToolError as e:
-            log.info("get_order unavailable/failed (%s); trying find_orders", e)
-        r = await _try(w, "find_orders", {"order_id": order_id, "email": email})
-        for o in _list(r or {}, "orders", "results", "items"):
-            if str(o.get("order_id") or o.get("id")) == str(order_id):
-                return o
-        return None
-    if email:
-        r = await _try(w, "find_orders", {"email": email})
-        orders = _list(r or {}, "orders", "results", "items")
-        if len(orders) >= 1:
-            # most recently delivered first
-            orders.sort(key=lambda o: str(o.get("delivered_on") or o.get("delivered_at") or o.get("delivery_date") or ""),
-                        reverse=True)
-            o = orders[0]
-            if not (o.get("lines") or o.get("items")) and (o.get("order_id") or o.get("id")):
-                full = await _try(w, "get_order", {"order_id": o.get("order_id") or o.get("id")})
-                if full:
-                    return full.get("order", full)
-            return o
-    return None
+        r = await _try(w, "get_order", {"order_id": order_id})
+        return (r.get("order", r) if r else None)
+    ids: list[str] = []
+    for q in (customer, email):
+        if q and not ids:
+            ids = _order_ids(await _try(w, "find_orders", {"query": q}))
+    best, best_d = None, None
+    for oid in dict.fromkeys(ids):
+        r = await _try(w, "get_order", {"order_id": oid})
+        if not r:
+            continue
+        o = r.get("order", r)
+        d = normalize_order(o).delivered_on
+        if best is None or (d and (best_d is None or d > best_d)):
+            best, best_d = o, d
+    return best
 
 
-async def count_returns_90d(w, email: str, order_id: str, today: date) -> int:
-    if not email:
+async def count_returns_90d(w, customer: str) -> int:
+    """helpdesk_customer_returns(days=90, customer=<customer id>)."""
+    if not customer:
         return 0
-    r = await _try(w, "customer_returns", {"email": email, "order_id": order_id})
+    r = await _try(w, "customer_returns", {"days": 90, "customer": customer})
     if r is None:
         return 0
     if isinstance(r, dict):
-        for k in ("returns_90d", "returns_last_90_days", "count_90d"):
-            if isinstance(r.get(k), int):
+        for k in ("count", "returns_count", "total", "returns"):
+            if isinstance(r.get(k), int) and not isinstance(r.get(k), bool):
                 return r[k]
-    items = _list(r, "returns", "items", "results")
-    n = 0
-    for it in items:
-        d = parse_date(it.get("created_at") or it.get("date") or it.get("returned_at") or it.get("opened_at"))
-        if d is None or today - d <= timedelta(days=90):
-            n += 1
-    if not items and isinstance(r, dict) and isinstance(r.get("count"), int):
-        return r["count"]
-    return n
+    return len(_list(r, "returns", "items", "results"))
 
 
 def _out_of_stock(x) -> bool:
     s = str(x).lower()
-    return "out_of_stock" in s or "out of stock" in s or "unavailable_stock" in s or "no stock" in s
+    return "out_of_stock" in s or "out of stock" in s
 
 
-async def run_money(w, store: Store, order_id: str, email: str, acts: list[MoneyAction], ticket_id: str,
+async def run_money(w, store: Store, order_id: str, customer: str, acts: list[MoneyAction], ticket_id: str,
                     run_id: str) -> list[str]:
-    """Execute money actions once each. Returns extra reply lines (e.g. out-of-stock fallback)."""
+    """Execute money actions once each (sqlite check + idempotency_key on the call).
+    Returns extra reply lines (e.g. out-of-stock fallback)."""
     extra = []
+
+    async def refund_line(line_id, amount, k, reason):
+        if amount <= 0 or store.money_done(k):
+            return
+        res = await w.call("refund", {"order_id": order_id, "line_id": line_id, "amount_cents": amount,
+                                      "idempotency_key": k, "reason": reason})
+        store.money_record(k, "done", res)
+
     for a in acts:
         k = a.idempotency_key
         if store.money_done(k):
@@ -105,35 +110,36 @@ async def run_money(w, store: Store, order_id: str, email: str, acts: list[Money
             continue
         if a.action == "replacement":
             try:
-                res = await w.call("replacement", {"order_id": order_id, "line_id": a.line_id, "idempotency_key": k,
-                                                   "reason": "R3 defect within 1 year"})
-                if _out_of_stock(res) and not res.get("replacement_id") and res.get("status") != "created":
+                res = await w.call("replacement", {"order_id": order_id, "line_id": a.line_id, "idempotency_key": k})
+                if _out_of_stock(res) and not res.get("replacement_id"):
                     raise ToolError("replacement", res)
                 store.money_record(k, "done", res)
             except ToolError as e:
                 if not _out_of_stock(e.payload):
                     raise
                 store.money_record(k, "done", {"out_of_stock": True})
-                rk = key(run_id, ticket_id, a.line_id, "refund")
-                if not store.money_done(rk):
-                    res = await w.call("refund", {"order_id": order_id, "line_id": a.line_id,
-                                                  "amount_cents": a.fallback_refund_cents, "idempotency_key": rk,
-                                                  "reason": "R3 replacement out of stock: refund item in full"})
-                    store.money_record(rk, "done", res)
-                extra.append(f"The replacement is out of stock, so we've refunded ${a.fallback_refund_cents/100:.2f} "
-                             f"in full instead (R3).")
+                await refund_line(a.line_id, a.fallback_refund_cents, key(run_id, ticket_id, a.line_id, "refund"),
+                                  f"R3 replacement out of stock: refund item in full (ticket {ticket_id})")
+                total = a.fallback_refund_cents
+                if a.fallback_shipping_line and a.fallback_shipping_cents > 0:
+                    await refund_line(a.fallback_shipping_line, a.fallback_shipping_cents,
+                                      key(run_id, ticket_id, a.fallback_shipping_line, "refund"),
+                                      f"R5 original shipping fee (ticket {ticket_id})")
+                    total += a.fallback_shipping_cents
+                extra.append(f"The replacement is out of stock, so we've refunded ${total/100:.2f} instead "
+                             f"(item in full, R3, plus original shipping, R5).")
             continue
         if a.action == "label":
-            res = await w.call("label", {"order_id": order_id, "free": a.free, "idempotency_key": k, "ticket_id": ticket_id})
-        elif a.action == "refund":
-            res = await w.call("refund", {"order_id": order_id, "line_id": a.line_id, "amount_cents": a.amount_cents,
-                                          "idempotency_key": k, "reason": a.rule})
-        elif a.action == "shipping_refund":
-            res = await w.call("refund", {"order_id": order_id, "amount_cents": a.amount_cents, "idempotency_key": k,
-                                          "reason": "R5 original shipping fee"})
+            res = await w.call("label", {"order_id": order_id, "line_id": a.line_id, "free": a.free, "idempotency_key": k})
+        elif a.action in ("refund", "shipping_refund"):
+            await refund_line(a.line_id, a.amount_cents, k,
+                              ("R5 original shipping fee" if a.action == "shipping_refund" else f"{a.rule} return")
+                              + f" (ticket {ticket_id})")
+            continue
         elif a.action == "store_credit":
-            res = await w.call("store_credit", {"order_id": order_id, "email": email, "line_id": a.line_id,
-                                                "amount_cents": a.amount_cents, "idempotency_key": k, "reason": a.rule})
+            res = await w.call("store_credit", {"order_id": order_id, "line_id": a.line_id, "customer": customer,
+                                                "amount_cents": a.amount_cents, "idempotency_key": k,
+                                                "reason": f"{a.rule} store credit (ticket {ticket_id})"})
         else:
             continue
         store.money_record(k, "done", res)
@@ -177,15 +183,15 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
         cust = tk.get("customer")
         email = tk.get("customer_email") or tk.get("email") or (find_key(cust, "email") if isinstance(cust, dict) else None) \
             or find_key(tk.get("requester") or {}, "email") or tk.get("from") or (cust if isinstance(cust, str) else "") or ""
-        order_id = order_id or tk.get("order_id") or None
+        order_id = order_id or tk.get("order_id") or None      # empty "" when the customer gave none
+        customer = (cust if isinstance(cust, str) else (cust or {}).get("id")) if cust else ""
         created = parse_dt(tk.get("created_at") or tk.get("opened_at") or tk.get("created"))
         policy: Policy = policy_for(created)
-        raw = await load_order(w, order_id, email)
+        raw = await load_order(w, order_id, customer, email if "@" in str(email) else None)
         order = normalize_order(raw) if raw else None
-        if order and not order.email:
-            order.email = email
-        returns = await count_returns_90d(w, email or (order.email if order else ""), order.order_id if order else "", today) \
-            if order else 0
+        if order and not order.customer_id:
+            order.customer_id = customer or ""
+        returns = await count_returns_90d(w, order.customer_id or customer) if order else 0
         intent, src = await (intent_fn or read_intent)(text or "")
         d: Decision = decide(run_id=run_id, ticket_id=ticket_id, order=order, intent=intent, policy=policy, today=today,
                              returns_90d=returns)
@@ -202,7 +208,7 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
                            f"Actions: " + "; ".join(f"{a.action} {a.line_id} {a.amount_cents}" for a in d.actions)})
             approval_id = str(find_key(res, "approval_id") or find_key(res, "id") or akey)
             store.put_pending(approval_id, ticket_id, {
-                "ticket_id": ticket_id, "order_id": order.order_id, "email": order.email, "product_id": product_id,
+                "ticket_id": ticket_id, "order_id": order.order_id, "customer": order.customer_id, "product_id": product_id,
                 "run_id": run_id, "actions": [a.as_dict() for a in d.actions], "approved_reply": d.approved_reply,
                 "amount_cents": d.total_cents, "policy": policy.policy_id})
             await note(w, run_id, ticket_id, f"R10: ${d.total_cents/100:.2f} above approval limit; "
@@ -210,7 +216,7 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
             return {"status": "deferred", **info,
                     "summary": f"{ticket_id}: R10 approval requested for {d.total_cents} cents ({', '.join(d.rules)})."}
 
-        extra = await run_money(w, store, order.order_id if order else "", order.email if order else email,
+        extra = await run_money(w, store, order.order_id if order else "", order.customer_id if order else "",
                                 d.actions, ticket_id, run_id) if d.actions else []
         reply = d.reply
         if extra:
@@ -256,7 +262,7 @@ async def handle_approval(world_for, store: Store, body: dict, webhook_id: str |
     try:
         if decision in ("approved", "approve", "yes", "accepted"):
             acts = [MoneyAction(**a) for a in p["actions"]]
-            extra = await run_money(w, store, p["order_id"], p.get("email", ""), acts, tid, p.get("run_id", ""))
+            extra = await run_money(w, store, p["order_id"], p.get("customer", ""), acts, tid, p.get("run_id", ""))
             reply = p["approved_reply"]
             if extra:
                 reply = reply.replace(f"\n\n{SIGNATURE}", " " + " ".join(extra) + f"\n\n{SIGNATURE}")

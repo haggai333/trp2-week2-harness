@@ -4,12 +4,12 @@ from harness.selfcheck import run_case, FAKE_TOOLS
 from harness import selfcheck
 
 CHECK_ENUM = ["open", "pending", "solved", "closed"]                    # contract-check world
-HALDEN_ENUM = ["waiting_on_customer", "with_person", "solved"]          # per Sim Hours guide
+HALDEN_ENUM = ["open", "waiting_on_customer", "with_person", "solved"]  # Halden helpdesk@2.0.0
 
 
 def with_enum(monkeypatch, enum):
     tools = {k: dict(v) for k, v in FAKE_TOOLS.items()}
-    tools["helpdesk_set_status"] = {"inputSchema": {"type": "object", "properties": {
+    tools["helpdesk_set_ticket_status"] = {"inputSchema": {"type": "object", "required": [], "properties": {
         "ticket_id": {"type": "string"}, "idempotency_key": {"type": "string"},
         "status": {"type": "string", "enum": enum}}}}
     monkeypatch.setattr(selfcheck, "FAKE_TOOLS", tools)
@@ -38,6 +38,6 @@ async def test_fallback_only_when_enum_lacks_value(monkeypatch, caplog):
     assert caplog.text.count("STATUS FALLBACK USED") == 2
 
 
-async def test_no_enum_sends_exact(monkeypatch):
-    w, _, _ = await run_case("E8")                                     # default fake schema has no enum
+async def test_default_fake_is_halden_enum_exact(monkeypatch):
+    w, _, _ = await run_case("E8")                                     # default fake = exact Halden enum
     assert w.last_status() == "with_person"

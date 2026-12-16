@@ -18,8 +18,9 @@ OUR_ERROR = {"wrong_item", "damaged_on_arrival", "defective"}
 
 # ---------------------------------------------------------------- money + dates
 def to_cents(value, key: str = "") -> int | None:
-    """Convert a money value to integer cents. Keys containing 'cents' are already cents;
-    otherwise ints/floats/strings are read as dollars ("180.00", 180, "$180")."""
+    """Convert a money value to integer cents.
+    Halden worlds (helpdesk/payments 2.0.0) give every amount as an INTEGER in minor units (cents), so any int
+    is cents. Only decimal strings/floats ("180.00", 180.5, "$180") are read as dollars."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, dict):  # {"amount": .., "currency": ..} or {"cents": ..}
@@ -30,7 +31,7 @@ def to_cents(value, key: str = "") -> int | None:
             if k in value:
                 return to_cents(value[k], k)
         return None
-    if "cents" in key.lower():
+    if isinstance(value, int) or "cents" in key.lower() or (isinstance(value, str) and value.strip().isdigit()):
         return int(Decimal(str(value)).quantize(Decimal(1), ROUND_HALF_UP))
     s = str(value).replace("$", "").replace(",", "").strip()
     try:
@@ -99,10 +100,15 @@ class Line:
     final_sale: bool = False
     refunded_cents: int = 0
     parts: list[Part] = field(default_factory=list)   # R12 kit components
+    credited_cents: int = 0
+    remaining_from_world: int | None = None            # payments_get_order "remaining" wins when present
+    list_cents: int = 0
 
     @property
     def remaining_cents(self) -> int:
-        return max(0, self.paid_cents - self.refunded_cents)
+        if self.remaining_from_world is not None:
+            return max(0, self.remaining_from_world)
+        return max(0, self.paid_cents - self.refunded_cents - self.credited_cents)
 
 
 @dataclass
@@ -114,6 +120,10 @@ class Order:
     lines: list[Line]
     open_dispute: bool = False
     raw: dict | None = None
+    customer_id: str = ""
+    gift: bool = False
+    shipping_line_id: str = ""
+    shipping_remaining_cents: int = 0
 
 
 def _first(d: dict, *keys, default=None):
@@ -123,24 +133,46 @@ def _first(d: dict, *keys, default=None):
     return default
 
 
+def _flag(v) -> bool:
+    if isinstance(v, dict):
+        return str(v.get("status", "open")).lower() not in ("closed", "resolved", "won", "lost", "none", "")
+    if isinstance(v, str):
+        return v.lower() in ("open", "true", "yes", "pending")
+    return bool(v)
+
+
+def _is_shipping(lr: dict) -> bool:
+    tag = " ".join(str(lr.get(k) or "") for k in ("kind", "type", "line_type", "sku", "name")).lower()
+    return "shipping" in tag or lr.get("is_shipping") is True
+
+
 def normalize_order(raw: dict) -> Order:
+    """payments_get_order -> Order. Lines carry price paid, list price, final sale, kit parts, refunded,
+    credited, remaining; one SHIPPING line; order-level gift and open-dispute flags. All ints are cents."""
     o = raw.get("order", raw) if isinstance(raw, dict) else {}
     lines_raw = _first(o, "lines", "items", "line_items", "order_lines", default=[]) or []
-    lines = []
+    lines, ship_id, ship_paid, ship_rem = [], "", None, None
     for i, lr in enumerate(lines_raw):
+        if not isinstance(lr, dict):
+            continue
         qty = int(_first(lr, "qty", "quantity", default=1) or 1)
-        paid = money_field(lr, "paid", "line_total", "total", "amount_paid", "amount")
+        paid = money_field(lr, "price_paid", "paid", "amount_paid", "line_total", "total", "amount")
         if paid is None:
             unit = money_field(lr, "unit_price", "price", "kit_price")
             paid = (unit or 0) * qty
-        parts_raw = _first(lr, "parts", "components", "kit_parts", "kit_items", "kit", default=[]) or []
+        line_id = str(_first(lr, "line_id", "id", "line", default=f"L{i+1}"))
+        remaining = money_field(lr, "remaining", "remaining_amount", "refundable")
+        if _is_shipping(lr):
+            ship_id, ship_paid, ship_rem = line_id, paid, remaining
+            continue
+        parts_raw = _first(lr, "kit_parts", "parts", "components", "kit_items", "kit", default=[]) or []
         if isinstance(parts_raw, dict):
             parts_raw = _first(parts_raw, "parts", "components", "items", default=[]) or []
         parts = [Part(str(_first(p, "sku", "id", default="")), str(_first(p, "name", "title", default="")),
                       money_field(p, "list_price", "list", "price", "unit_price") or 0)
                  for p in parts_raw if isinstance(p, dict)]
         lines.append(Line(
-            line_id=str(_first(lr, "line_id", "id", "line", default=f"L{i+1}")),
+            line_id=line_id,
             sku=str(_first(lr, "sku", "product_id", "item_id", default="")),
             name=str(_first(lr, "name", "title", "product_name", "description", default="")),
             paid_cents=paid,
@@ -148,22 +180,26 @@ def normalize_order(raw: dict) -> Order:
             final_sale=bool(_first(lr, "final_sale", "is_final_sale", default=False)
                             or "final" in str(_first(lr, "sale_type", "tags", default="")).lower()),
             refunded_cents=money_field(lr, "refunded", "amount_refunded", "refunded_amount") or 0,
+            credited_cents=money_field(lr, "credited", "amount_credited") or 0,
+            remaining_from_world=remaining,
+            list_cents=money_field(lr, "list_price", "list") or 0,
             parts=parts,
         ))
-    dispute = _first(o, "open_dispute", "dispute", "disputed", "chargeback", default=False)
-    if isinstance(dispute, dict):
-        dispute = str(dispute.get("status", "open")).lower() not in ("closed", "resolved", "won", "lost")
-    elif isinstance(dispute, str):
-        dispute = dispute.lower() in ("open", "true", "yes", "pending")
-    cust = _first(o, "customer", default={}) or {}
+    if ship_paid is None:   # no shipping line: maybe an order-level fee
+        ship_paid = money_field(o, "shipping_fee", "shipping", "shipping_paid", "shipping_cost") or 0
+    cust = _first(o, "customer", "customer_id", default="")
     return Order(
         order_id=str(_first(o, "order_id", "id", "number", default="")),
         email=str(_first(o, "email", "customer_email", default=None) or (cust.get("email") if isinstance(cust, dict) else "") or ""),
         delivered_on=parse_date(_first(o, "delivered_on", "delivery_date", "delivered_at", "delivered", "delivery")),
-        shipping_fee_cents=money_field(o, "shipping_fee", "shipping", "shipping_paid", "shipping_cost") or 0,
+        shipping_fee_cents=ship_paid,
         lines=lines,
-        open_dispute=bool(dispute),
+        open_dispute=_flag(_first(o, "open_dispute", "dispute_open", "dispute", "disputed", "chargeback", default=False)),
         raw=raw,
+        customer_id=str((cust.get("id") or cust.get("customer_id") or "") if isinstance(cust, dict) else (cust or "")),
+        gift=_flag(_first(o, "gift", "is_gift", "gift_order", default=False)),
+        shipping_line_id=ship_id,
+        shipping_remaining_cents=ship_paid if ship_rem is None else ship_rem,
     )
 
 
@@ -176,6 +212,8 @@ class MoneyAction:
     idempotency_key: str = ""
     free: bool = False
     fallback_refund_cents: int = 0   # replacement only: refund if out of stock (R3)
+    fallback_shipping_line: str = "" # replacement only: R5 shipping line refunded with the out-of-stock refund
+    fallback_shipping_cents: int = 0
     rule: str = ""
 
     def as_dict(self):
@@ -292,7 +330,7 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
     status = "solved"
     offer = 0
     label_fee_left = policy.label_fee_cents      # R1: $8 once per return
-    gift = bool(intent.get("is_gift_recipient"))
+    gift = bool(intent.get("is_gift_recipient")) or order.gift      # R8: intent or order gift flag
     used = bool(intent.get("used_or_worn"))
     missing = bool(intent.get("missing_parts"))
     need_label = False
@@ -317,7 +355,9 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
         if reason == "defective" and day <= policy.defect_days:
             fb = min(base_amount(line, part, apply_missing=False), line.remaining_cents)  # R3: item in full
             actions.append(MoneyAction("replacement", line.line_id, 0, key(run_id, ticket_id, line.line_id, "replacement"),
-                                       fallback_refund_cents=fb, rule="R3"))
+                                       fallback_refund_cents=fb, rule="R3",
+                                       fallback_shipping_line=order.shipping_line_id,
+                                       fallback_shipping_cents=min(order.shipping_fee_cents, order.shipping_remaining_cents)))
             rules += ["R3", "R5"]
             need_label = free_label = shipping_refund = True
             lines_txt.append(f"We're sending a replacement {item} (R3) with a free return label (R5).")
@@ -376,12 +416,15 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
             rules.append("R2")
             lines_txt.append(f"The {item} was delivered {day} days ago, beyond our 60-day return period (R2).")
 
-    if need_label:
-        actions.append(MoneyAction("label", "all", 0, key(run_id, ticket_id, "all", "label"), free=free_label,
+    if need_label:   # one label per return, on the first returned line
+        lab_line = picked[0][0].line_id
+        actions.append(MoneyAction("label", lab_line, 0, key(run_id, ticket_id, lab_line, "label"), free=free_label,
                                    rule="R5" if free_label else "R1"))
-    if shipping_refund and order.shipping_fee_cents > 0 and any(a.action in ("refund", "store_credit") for a in actions):
-        actions.append(MoneyAction("shipping_refund", "shipping", order.shipping_fee_cents,
-                                   key(run_id, ticket_id, "shipping", "refund"), rule="R5"))
+    ship_amt = min(order.shipping_fee_cents, order.shipping_remaining_cents)
+    if shipping_refund and ship_amt > 0 and order.shipping_line_id and \
+            any(a.action in ("refund", "store_credit") for a in actions):
+        actions.append(MoneyAction("shipping_refund", order.shipping_line_id, ship_amt,
+                                   key(run_id, ticket_id, order.shipping_line_id, "refund"), rule="R5"))
 
     total = sum(a.amount_cents for a in actions if a.action in ("refund", "store_credit", "shipping_refund"))
     rules = list(dict.fromkeys(rules))
