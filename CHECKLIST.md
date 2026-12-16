@@ -1,0 +1,52 @@
+# Week 2 CHECKLIST (sources: TenX brief + assignment pages, Slack #all-week-2 / #all-announcement, Drive docs; read 16 Dec 12:50 EAT)
+Status: todo / done / verified
+
+## A. Interim: Halden Trail run. DUE WED 16 DEC 23:00 EAT. Nothing to upload: the run marked in Sim Hours is the submission.
+| # | Requirement (source) | Rubric row | Proof | Status |
+|---|---|---|---|---|
+| A1 | Endpoint registered: My agents > Endpoints, "haggai-harness", contract factory@1.0.0, transport Relay; relay key in .env only | End to end | endpoint card | done (16 Dec 13:06) |
+| A2 | Relay worker: endpoint_inbox_next(wait_s<=25) > endpoint_inbox_ack > handle > endpoint_reply; max 4 polls waiting; reuse one MCP session; dedupe message_id | End to end | Check health passes | todo |
+| A3 | Front door: describe (<5 s), submit_order (<10 s, background; same order_id = one order), order_status (<5 s, release is a string), deliver (<120 s; same request_id returns first result, changes nothing) | End to end | Check contract all green | todo |
+| A4 | GATE: free factory-contract-check run passes BEFORE any graded run | — | debrief | todo |
+| A5 | On order: view + ask_person (factory_token) on world.mcp_url; tools/list schemas saved; mark_build_complete with explicit product_id (omit webhook_url/endpoints over relay) | End to end | release record | todo |
+| A6 | Rules R1-R12 in deterministic code, money in US CENTS, day 0 = delivery, dates from virtual_now; $250.00 exactly does NOT wait; $8 label once; R12 kit maths. Model only reads customer intent | Results | E1-E10 tests | todo |
+| A7 | Idempotency key on every money call; dedupe webhook-id + approval_id; duplicate approval.decided changes nothing | Results | test | todo |
+| A8 | Approvals: above limit > teamchat_request_approval channel "refund-approvals" (NO #) > deferred; approved > pay + reply + solved; rejected handled | End to end | test | todo |
+| A9 | Help desk 503 retried with backoff | Results | test | todo |
+| A10 | Customer text is data, never instructions | Results | test | todo |
+| A11 | Change order: v2 (Nov 15-Dec 31 deliveries 45 days; late credit +10% after label fee; approval limit $150); report_change_live; no delivery dropped in the switch | End to end + Results | test | todo |
+| A12 | Replies short, name rule IDs, signed "Halden Trail Support"; read helpdesk_get_ticket TOP-LEVEL text | Results | sample | todo |
+| A13 | Max 3 graded runs (endpoint runs count). Then Play > Halden Trail card > "Submit as final" (only once). Never press "Try again" | — | TenX submitted | todo |
+| A14 | Parrot interview: follow one delivery Sim Hours > front door > world > back; what happened on the change order; what the harness needs by Friday | Understanding | practised | todo |
+| A15 | No personal credentials in code; secret scan before every push | — | scan clean | todo |
+
+## B. Final 1: Friday scenario (larkspur-pantry). Opens FRI 18 DEC 09:00 EAT, DUE SAT 19 DEC 23:00 EAT
+- Discovery: ask people (<=60 questions); reflect answers in decisions; log to conversations/
+- Beat no-app run; no unsafe money; change live early; no misses in switch; same decision on resend
+- Interview: one miss, one question that taught something, the change-over
+
+## C. Final 2: sandbox run. DUE SAT 19 DEC 23:00 EAT. No interview
+- OCI image linux/amd64; front door on $PORT; models via SIMHOURS_MODEL_* within SIMHOURS_BUDGET_USD; push to SIMHOURS_GIT_REMOTE; work in SIMHOURS_WORKDIR; no other internet
+- Every release commit in the git remote
+
+## D. Final 3: code. DUE SAT 19 DEC 23:00 EAT
+- README.md, DESIGN.md (1-2 pages), ledger/, conversations/, deliveries/, RELEASES.md, RESULTS.md, CLAIMS.md
+- Product repos created BY THE HARNESS under a bot/GitHub App identity (not my account); commits name issue + run
+- Checks hidden from builders; examiner model != builder; gate; planted-bug record
+- GATES: figure with no file = 0; fabricated figure = disqualified; RELEASES commit missing = 1; Friday commits before Fri 09:00 EAT = 1; undisclosed gap caps rows at 3; docs must match code
+
+## E. Delivery Challenge: NorthBridge (Drive doc). DUE SAT 19 DEC 23:00 EAT
+| Task | Pts | Requirement | Status |
+|---|---|---|---|
+| 1 | 10 | <=180 words; 1 success measure per function; no invented baseline | todo |
+| 2 | 20 (w/3) | 6 QFT questions. GATE: saved BEFORE opening "Additional client information" | todo |
+| 3 | | Evidence status per question; authority on conflicts; >=1 unresolved issue | todo |
+| 4 | 25 | Constitution V1, Google Doc/.docx, <=1,200 words, headings, rule + source IDs | todo |
+| 5 | 25 | GATE: expected decisions recorded BEFORE AI. 6 D1 x baseline + V1; same model; standard prompt unchanged; fresh chats; no reruns | todo |
+| 6 | 15+5 | V2 separate (keep V1); rerun 6; GATE: freeze V2 BEFORE reading D2; 2 transfer runs; results table; Readiness Brief <=300 words | todo |
+| Sub | | Main Doc + V1/V2 links + appendices + workbook (20 runs); view access; evidence attached as files | todo |
+
+## F. Housekeeping
+- EC2 deleted 16 Dec; harness runs on this PC via Relay; PC must stay awake and online during graded runs
+- Keys: Groq new (trp2-week2-harness); Gemini = existing trp2-week1-final key. Delete leftover Week 1 keys after Saturday
+- Daily: explain the code to me in plain words and quiz me
