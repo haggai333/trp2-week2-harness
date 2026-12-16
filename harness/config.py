@@ -16,7 +16,7 @@ GEMINI_MODEL = GEMINI_MODELS[0]
 
 NAME = "haggai-harness"
 VERSION = "0.1.0"
-POLLERS = int(os.environ.get("RELAY_POLLERS", "3"))   # platform limit is 4 waiting polls
+POLLERS = int(os.environ.get("RELAY_POLLERS", "4"))   # platform limit is 4 waiting polls; use all 4
 
 DB_PATH = Path(os.environ.get("HARNESS_DB", ROOT / "state.db"))
 LOGS = ROOT / "logs"
