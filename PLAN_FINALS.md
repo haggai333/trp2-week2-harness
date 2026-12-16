@@ -22,7 +22,7 @@ Today the harness *is* the product. Halden rules R1-R12 are hand-written in `har
 
 Gates from the rubric and how the plan meets them:
 - *Figure with no file = 0; fabricated = disqualified* -> RESULTS/CLAIMS figures are generated from `ledger/`/`deliveries/` by a script; every figure cites its file.
-- *RELEASES.md commit not in its product repo = 1 on Build* -> the factory writes RELEASES lines **only after** the push succeeds, with the sha; a check verifies each sha exists in its repo. The 16 interim lines (no product repo) move under a heading "Interim releases (before the factory; no product repo)" with that said in CLAIMS.md. **Your call Thu if you prefer them deleted instead.**
+- *RELEASES.md commit not in its product repo = 1 on Build* -> the factory writes RELEASES lines **only after** the push succeeds, with the sha; a check verifies each sha exists in its repo. The 16 interim lines (no product repo) are moved word for word to INTERIM_RUNS.md (done 16 Dec); RELEASES.md holds product-repo releases only; CLAIMS.md references INTERIM_RUNS.md. Step 5 must also change `app._release_line` so it writes only after a product-repo push, with repo + sha.
 - *Friday-product commits before Fri 06:00 UTC = 1 on Build* -> harness refuses to create the larkspur repo before 06:00 UTC (hard check in code + manual `git log` check).
 - *Undisclosed gap caps all rows at 3* -> CLAIMS gap list reviewed Sat against code.
 - *Interview contradicts repos -> lower score; code you cannot explain = 1* -> keep each module small; I explain each new module to you the day it is written, with a quiz.
@@ -60,7 +60,7 @@ Gates from the rubric and how the plan meets them:
 | 8 | 0.5 | **Cost + routing records**: per call tokens/cost/time to the ledger; routing changes `{reason}`; RESULTS.md generated from ledger with before/after effect | `results.py` output matches ledger sums |
 | 9 | 0.5 | **schedule.\* deliveries**: `schedule.daily_summary` -> summary from `deliveries/` via teamchat (no money); other schedule.* handled + logged | fake-world test |
 | 10 | 1.0 | **Dockerfile + sandbox env** (`$PORT`, `SIMHOURS_*`, workdir) | amd64 image builds; `/describe` answers in container |
-| 11 | 0.5 | **Docs**: README, DESIGN.md (1-2 pages), CLAIMS.md (gaps + note to client), RELEASES.md restructure | docs-vs-code pass |
+| 11 | 0.5 | **Docs**: README, DESIGN.md (1-2 pages), CLAIMS.md (gaps + note to client) | docs-vs-code pass |
 
 If the day runs short: 9 -> 10 moves to Sat morning -> 7 shrinks to "tag + pointer switch". Steps 1-6 and 8 are not optional (each is a rubric row).
 
