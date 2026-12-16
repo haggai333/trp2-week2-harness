@@ -373,7 +373,8 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
             rules.append("R12")
         else:
             amt = line.paid_cents
-        if missing and apply_missing:              # R7: -15% on that item
+        amt = min(amt, line.remaining_cents)       # R6 cap FIRST: paid share less anything already refunded/credited
+        if missing and apply_missing:              # then R7: -15% on that item
             amt -= pct(amt, policy.missing_parts_pct)
             rules.append("R7")
         return amt
@@ -415,11 +416,10 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
             status = "with_person"
             continue
         if day <= window:                                     # R1
-            amt = base_amount(line, part)
-            fee = min(label_fee_left, amt)
+            amt = base_amount(line, part)                     # R6 cap, then R7 (inside base_amount)
+            fee = min(label_fee_left, amt)                    # then the $8 label fee once (TK-119: 15000-5000-800)
             amt -= fee
             label_fee_left -= fee
-            amt = min(amt, line.remaining_cents)              # R6 cap
             rules += ["R1", "R6"]
             act = "store_credit" if gift else "refund"
             if gift:
@@ -429,11 +429,10 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
             lines_txt.append(f"{'Store credit' if gift else 'A refund'} of ${amt/100:.2f} for the {item}"
                              f"{' (after the $8.00 return label)' if fee else ''} (R1{', R8' if gift else ''}).")
         elif day <= policy.late_window_days:                  # R2: credit or exchange, customer chooses
-            amt = base_amount(line, part)
-            fee = min(label_fee_left, amt)
+            amt = base_amount(line, part)                     # R6 cap, then R7
+            fee = min(label_fee_left, amt)                    # then the label fee
             amt -= fee
             label_fee_left -= fee
-            amt = min(amt, line.remaining_cents)              # R6 cap on the refundable value
             if policy.late_credit_bonus_pct:                  # v2: +10% credit bonus after the label fee
                 amt += pct(amt, policy.late_credit_bonus_pct)
             rules += ["R2", "R6"]

@@ -5,6 +5,16 @@ from harness.store import Store
 from harness.world import World
 
 
+async def settle(a, run_id="r1", order_id="o1", secs=5.0):
+    """Wait until the background build of an order is live (instead of a fixed sleep)."""
+    for _ in range(int(secs / 0.05)):
+        st = a.order_status({"order_id": order_id}, run_id)
+        if st.get("state") in ("live", "failed"):
+            return st
+        await asyncio.sleep(0.05)
+    return a.order_status({"order_id": order_id}, run_id)
+
+
 def app():
     return App(Store(tempfile.mktemp(suffix=".db")))
 
@@ -26,15 +36,15 @@ async def test_submit_order_same_run_and_order_is_one_order():
     r3 = await a.submit_order({**args, "run_id": "r2"})          # same order_id, different run: separate order
     assert r3 == {"accepted": True, "product_id": "halden-r2"}
     assert a.store.db.execute("SELECT count(*) FROM submits").fetchone()[0] == 2
-    await asyncio.sleep(0.3)
-    st = a.order_status({"order_id": "o1"}, "r1")
+    await settle(a, "r2", "o1")
+    st = await settle(a, "r1", "o1")
     assert st["state"] == "live" and st["release"] == "1.0.0" and isinstance(st["release"], str)
 
 
 async def test_deliver_same_request_id_returns_first_result():
     a = app()
     await a.submit_order({"order_id": "o1", "run_id": "r1", "kind": "new_product", "world": {"mcp_url": "x://y"}})
-    await asyncio.sleep(0.2)
+    await settle(a)
     d = {"product_id": "halden-r1", "request_id": "q1", "kind": "ticket.created", "virtual_now": "2026-12-16",
          "payload": {"ticket_id": "T1"}}
     r1 = await a.deliver(d)
@@ -46,11 +56,11 @@ async def test_deliver_same_request_id_returns_first_result():
 async def test_change_order_switches_to_v2():
     a = app()
     await a.submit_order({"order_id": "o1", "run_id": "r1", "kind": "new_product", "world": {"mcp_url": "x://y"}})
-    await asyncio.sleep(0.2)
+    await settle(a)
     r = await a.submit_order({"order_id": "c1", "run_id": "r1", "kind": "change", "product_id": "halden-r1",
                               "virtual_now": "2026-12-20T00:00:00Z", "world": {"mcp_url": "x://y"}})
     assert r == {"accepted": True, "product_id": "halden-r1"}
-    await asyncio.sleep(0.2)
+    await settle(a, "r1", "c1")
     assert a.order_status({"order_id": "c1"}, "r1")["release"] == "1.1.0"
     from harness.rules import parse_dt
     pick = a.policy_for(a.store.get_product("halden-r1"), "2026-12-21")
@@ -82,7 +92,7 @@ def test_status_not_in_enum_is_sent_exactly_and_logged(caplog):
 async def test_unknown_kind_schedule_is_handled_no_money():
     a = app()
     await a.submit_order({"order_id": "o1", "run_id": "r1", "kind": "new_product", "world": {"mcp_url": "x://y"}})
-    await asyncio.sleep(0.2)
+    await settle(a)
     r = await a.deliver({"product_id": "halden-r1", "request_id": "schedule-1", "kind": "schedule.daily_summary",
                          "virtual_now": "2026-01-05T09:04:00Z", "payload": {"job": "daily_summary"}})
     assert r["status"] == "handled" and "no money" in r["summary"]

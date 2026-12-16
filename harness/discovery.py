@@ -17,18 +17,20 @@ MAX_QUESTIONS = 60
 # (persona, topic/param tag, question). The tag says which parameter an answer may set.
 QUESTIONS: list[tuple[str, str, str]] = [
     # Ivy: one per rule + style + partial defects + exchanges
-    ("ivy", "R1", "R1: exactly which returns get a full refund, within how many days of delivery (delivery day = day 0), and is the $8 label fee deducted?"),
-    ("ivy", "R2", "R2: what happens to unused returns after the full-refund window, up to how many days, and what do we offer?"),
-    ("ivy", "R3", "R3: how do we handle a defective item, for how long after delivery, and do we replace or refund first?"),
-    ("ivy", "R4", "R4: how are final-sale items handled, and what if a final-sale item is defective?"),
-    ("ivy", "R5", "R5: when it is our error (wrong item, damaged on arrival, defective), what do we refund and who pays the return label?"),
-    ("ivy", "R6", "R6: is a refund capped at what is left on the order line after earlier refunds or credits?"),
-    ("ivy", "R7", "R7: if an item comes back without parts it was sold with, how much do we deduct?"),
-    ("ivy", "R8", "R8: how do we handle returns from someone who received the item as a gift?"),
-    ("ivy", "R9", "R9: what do we do when we cannot find the order or the customer gave no order number?"),
-    ("ivy", "R10", "R10: which refunds need approval before we pay them?"),
-    ("ivy", "R11", "R11: which tickets must go to a person without a refund decision?"),
-    ("ivy", "R12", "R12: how do we refund one part of a kit?"),
+    # Short, ONE-topic questions in the policy's own words: the people answer by keyword, and long questions that
+    # mention other rules ("defective", "refund window") got the wrong clause in run 2 (R2, R4, R5, R6, R7 missed).
+    ("ivy", "R1", "R1 Return window: how many days do customers have for a full refund?"),
+    ("ivy", "R2", "R2 Late returns: what do we offer for a late return?"),
+    ("ivy", "R3", "R3 Defects: how do we handle a defective item?"),
+    ("ivy", "R4", "R4 Final sale: can final-sale items be returned?"),
+    ("ivy", "R5", "R5 Shipping: who pays for return shipping and the label?"),
+    ("ivy", "R6", "R6 Cap: what is the most a refund or credit can be?"),
+    ("ivy", "R7", "R7 Incomplete returns: what if an item comes back incomplete?"),
+    ("ivy", "R8", "R8 Gifts: what does a gift recipient get?"),
+    ("ivy", "R9", "R9 Identification: what does a return need before we act?"),
+    ("ivy", "R10", "R10 Approval: which refunds wait for approval?"),
+    ("ivy", "R11", "R11 Hand to a person: which tickets go to a person?"),
+    ("ivy", "R12", "R12 Kits: how is a returned kit part refunded?"),
     ("ivy", "style", "How should replies read: length, tone, rule IDs, signature?"),
     ("ivy", "partial_defect", "If only part of a multi-unit item is defective, do we replace or refund the whole line or only part?"),
     ("ivy", "exchange", "When we offer an exchange, how does it work and when should we create it?"),
@@ -53,6 +55,24 @@ QUESTIONS: list[tuple[str, str, str]] = [
     ("sam", "idempotency", "Do all write calls take an idempotency key, and what should it contain?"),
     ("sam", "test_mode", "Is there a test or practice mode we should use before going live?"),
 ]
+
+
+RULE_TITLES = {"R1": "Return window", "R2": "Late returns", "R3": "Defects", "R4": "Final sale", "R5": "Shipping",
+               "R6": "Cap", "R7": "Incomplete returns", "R8": "Gifts", "R9": "Identification", "R10": "Approval",
+               "R11": "Hand to a person", "R12": "Kits"}
+
+
+def on_topic(tag: str, txt: str) -> bool:
+    """A rule question is answered when the reply quotes that rule (e.g. 'R6 Cap.')."""
+    if tag not in RULE_TITLES:
+        return True
+    return bool(re.search(r"\b" + tag + r"\b", txt) or re.search(r"\b" + RULE_TITLES[tag].lower() + r"\b", txt.lower()))
+
+
+def rephrasings(tag: str) -> list[tuple[str, str]]:
+    """Other ways to ask about one rule when the first reply was about something else: (persona, question)."""
+    t = RULE_TITLES[tag]
+    return [("ivy", f"What does {tag} {t} say?"), ("ivy", f"Tell me the {t} rule."), ("tomas", f"{tag} {t}: what is the rule?")]
 
 
 def answer_text(a) -> str:
@@ -139,13 +159,43 @@ async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list
 
     # 2. persona questions (ours first, then each persona's suggested_questions)
     pmap = {p.lower(): p for p in people}
+    def persona(who):
+        return next((v for k, v in pmap.items() if who in k), None)
+
+    # pass 1: every base question, then each persona's suggested_questions
+    answers: dict[str, tuple[str, str]] = {}            # tag -> (persona, answer text)
     for who, tag, q in QUESTIONS:
-        pid = next((v for k, v in pmap.items() if who in k), None)
+        pid = persona(who)
         if pid is None:
             continue
         txt = await ask(pid, tag, q)
-        if not txt:
+        if txt:
+            answers[tag] = (pid, txt)
+    suggested: list[str] = []
+    for p in (brief.get("personas") or []) if isinstance(brief, dict) else []:
+        for q in p.get("suggested_questions") or []:
+            t = await ask(p.get("id"), "suggested", q)
+            if t:
+                suggested.append(t)
+    # pass 2: a rule whose reply was about something else is asked again, differently (budget permitting)
+    for tag in RULE_TITLES:
+        if tag not in answers or on_topic(tag, answers[tag][1]):
             continue
+        hit = next((t for t in suggested if on_topic(tag, t) and re.search(r"\b" + tag + r"\b", t)), None)
+        if hit:
+            answers[tag] = ("suggested", hit)
+            continue
+        for who2, q2 in rephrasings(tag):
+            log.info("discovery: %s answer was off-topic; asking again: %s", tag, q2)
+            pid2 = persona(who2)
+            t2 = await ask(pid2, tag, q2) if pid2 else None
+            if t2 and on_topic(tag, t2):
+                answers[tag] = (pid2, t2)
+                break
+        if not on_topic(tag, answers[tag][1]):
+            notes.append(f"{tag} {RULE_TITLES[tag]}: no person stated this rule; following the policy page")
+    # use the final answers
+    for tag, (pid, txt) in answers.items():
         for k, v in extract_params(tag, txt).items():
             cur = getattr(base_policy, k, None)
             if cur is not None and v != cur:
@@ -153,11 +203,9 @@ async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list
                 log.error("DISCOVERY OVERRIDE %s: %r -> %r (from %s on %s: %r)", k, cur, v, pid, tag, txt[:200])
         if tag == "partial_defect" and not re.search(r"\breplace", txt.lower()):
             notes.append(f"partial_defect: Ivy says {txt[:300]!r} - code does R3 replacement of the whole line first")
-        if tag == "restocking" and re.search(r"\$\s?\d|\d+\s?%", txt) and "don" not in txt.lower():
+        if tag == "restocking" and "restock" in txt.lower() and re.search(r"\$\s?\d|\d+\s?%", txt) \
+                and not re.search(r"\b(no|don'?t|never|not)\b[^.]{0,30}restock", txt.lower()):   # run 2: fired on R5's $8
             notes.append(f"restocking fee rule NOT IMPLEMENTED: {txt[:300]!r}")
-    for p in (brief.get("personas") or []) if isinstance(brief, dict) else []:
-        for q in p.get("suggested_questions") or []:
-            await ask(p.get("id"), "suggested", q)
     for n in notes:
         log.error("DISCOVERY NOT IMPLEMENTED: %s", n)
         jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "gap", "note": n})

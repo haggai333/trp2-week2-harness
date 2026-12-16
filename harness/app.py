@@ -35,6 +35,7 @@ class App:
         self.store = store or Store()
         self.worlds: dict[str, World] = {}
         self.inflight: dict[str, asyncio.Task] = {}
+        self.watchdogged: set[str] = set()   # deliver keys answered "deferred" by the relay watchdog
         self.bg: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ describe
@@ -265,13 +266,13 @@ class App:
             return prior
         if dk in self.inflight:
             return await asyncio.shield(self.inflight[dk])
-        task = asyncio.create_task(self._deliver(args, run_id))
+        task = asyncio.create_task(self._deliver(args, run_id, time.time()))
         if dk:
             self.inflight[dk] = task
             task.add_done_callback(lambda _t: self.inflight.pop(dk, None))
         return await asyncio.shield(task)
 
-    async def _deliver(self, args: dict, run_id: str) -> dict:
+    async def _deliver(self, args: dict, run_id: str, t_start: float | None = None) -> dict:
         rid = str(args.get("request_id") or "")
         pid = str(args.get("product_id") or "")
         kind = str(args.get("kind") or "")
@@ -305,17 +306,24 @@ class App:
                 # unknown kinds (e.g. schedule.*): acknowledge safely, no money, no world calls; logged below
                 log.warning("UNKNOWN DELIVER KIND %s payload=%s", kind, str(payload)[:300])
                 res = {"status": "handled", "summary": f"{kind}: no action needed by the refund desk; recorded, no money moved."}
-        out = {"request_id": rid, "status": res["status"], "served_by_version": version,
-               "summary": str(res.get("summary", ""))[:2000]}
+        real = {"request_id": rid, "status": res["status"], "served_by_version": version,
+                "summary": str(res.get("summary", ""))[:2000]}
         dk = self._dkey(args, run_id)
-        if dk:
-            out = self.store.put_deliver(dk, out)     # store before replying; first result wins
+        out = self.store.put_deliver(dk, real) if dk else real   # store before replying; first result wins
+        late = dk in self.watchdogged
+        if late:
+            log.error("WATCHDOG DEFERRED %s finished in background: real status %s, rules %s, amount %s; "
+                      "answered %s (first answer kept)", payload.get("ticket_id") or rid, res["status"],
+                      res.get("rules"), res.get("amount_cents"), out["status"])
+            self.watchdogged.discard(dk)
         info = {k: v for k, v in res.items() if k not in ("summary",)}
         jsonl(config.DELIVERIES / f"{(product or {}).get('run_id') or run_id or 'norun'}.jsonl",
               {"time": time.time(), "request_id": rid, "kind": kind, "ticket_id": payload.get("ticket_id"),
-               "status": out["status"], "served_by_version": out["served_by_version"], "rules": info.get("rules"),
+               "status": real["status"], "answered_status": out["status"], "watchdog_deferred": late,
+               "elapsed_s": round(time.time() - t_start, 1) if t_start else None,
+               "served_by_version": real["served_by_version"], "rules": info.get("rules"),
                "amount_cents": info.get("amount_cents"), "ticket_status": info.get("ticket_status"),
-               "policy": info.get("policy"), "intent_source": info.get("intent_source"), "summary": out["summary"],
+               "policy": info.get("policy"), "intent_source": info.get("intent_source"), "summary": real["summary"],
                "virtual_now": args.get("virtual_now")})
         return out
 

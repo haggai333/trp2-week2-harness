@@ -67,6 +67,7 @@ ALIASES = {
     "approval_id": ["approval_id"],
 }
 RETRY_DELAYS = [1, 2, 4, 8]
+CALL_TIMEOUT = 15.0     # seconds per attempt; a hung call is abandoned and retried with the SAME args/key
 # Exact ticket-status mapping table (our status -> help desk status). No fuzzy matching.
 STATUS_MAP = {"waiting_on_customer": "waiting_on_customer", "with_person": "with_person", "solved": "solved"}
 # FALLBACK ONLY when the world's status enum lacks our exact value (e.g. the contract-check world:
@@ -103,6 +104,8 @@ class World:
         self.locks: dict[str, asyncio.Lock] = {}
         self.calls_log = config.LOGS / f"world_{run_id}.jsonl"
         self.retry_delays: list[int] | None = None   # None = module default (1, 2, 4, 8 s)
+        self.call_timeout: float | None = None       # None = module default CALL_TIMEOUT
+        self._bg: set = set()
 
     @property
     def real(self) -> bool:
@@ -156,6 +159,18 @@ class World:
     async def _raw_call(self, kind, tool, args, timeout):
         c = await self._conn(kind)
         return await c.call(tool, args, timeout=timeout)
+
+    def _retire(self, kind):
+        """Drop a suspect connection for NEW calls; close it later so other tickets' in-flight calls on it
+        are not cut off (closing it at once caused 'Connection closed' on unrelated calls)."""
+        old = self.conns.pop(kind, None)
+        if old is not None:
+            async def later():
+                await asyncio.sleep(60)
+                await old.close()
+            t = asyncio.get_running_loop().create_task(later())
+            self._bg.add(t)
+            t.add_done_callback(self._bg.discard)
 
     async def close(self):
         for c in self.conns.values():
@@ -227,8 +242,10 @@ class World:
             if delay:
                 await asyncio.sleep(delay)
             t0 = time.time()
+            per_try = min(timeout, self.call_timeout if self.call_timeout is not None else CALL_TIMEOUT)
             try:
-                res = await self._raw_call(kind, tool, sent, timeout)
+                # `sent` (incl. idempotency_key) was built ONCE above: every retry repeats the exact same call
+                res = await asyncio.wait_for(self._raw_call(kind, tool, sent, per_try), per_try)
                 jsonl(self.calls_log, {"t": t0, "tool": tool, "kind": kind, "args": sent, "ok": True, "result": res,
                                        "attempt": attempt})
                 return res
@@ -241,10 +258,11 @@ class World:
             except Exception as e:  # noqa: BLE001  transport error: reconnect and retry
                 jsonl(self.calls_log, {"t": t0, "tool": tool, "kind": kind, "args": sent, "ok": False,
                                        "error": f"{type(e).__name__}: {str(e)[:300]}", "attempt": attempt})
+                if isinstance(e, asyncio.TimeoutError):
+                    log.warning("%s timed out after %.0f s (attempt %d); retrying with the same idempotency key",
+                                tool, per_try, attempt)
                 last = e
-                old = self.conns.pop(kind, None)
-                if old:
-                    await old.close()
+                self._retire(kind)
         raise last if last else RuntimeError("retries exhausted")
 
 

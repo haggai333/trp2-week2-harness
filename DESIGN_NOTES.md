@@ -19,6 +19,9 @@ Sim Hours -> relay (`endpoint_inbox_next` long-poll, 3 pollers, one MCP session)
 5. **R1 used/worn item**: sent to a person (no money guessed).
 6. **Item not identifiable** on a multi-line order: ask the customer which item (R9 style), no money.
 7. **R10 is per SINGLE refund or credit** (Tomas; brief "any single refund or credit above $250"): if any one refund/credit action is above the limit ($250 v1, $150 v2; exactly the limit does not wait), the ticket's money waits for one approval whose amount is the sum of the over-limit actions (normally the one refund).
+7b. **R6 order** (TK-119): cap first (the line's paid share less anything already refunded or credited, i.e. the world's `remaining`), then R7 -15%, then the $8 label fee once, then (v2 R2 only) the +10% credit bonus. TK-119: min(15000, 10000) - 800 = 9200. E3-v2: (16000 - 800) x 1.10 = 16720.
+7c. **R8 recipient** (TK-107/126): store credit goes to the TICKET's customer (the gift recipient, e.g. cust-107), not the order's buyer (cust-107b). R11's 90-day return count is also for the ticket's customer.
+7d. **"Wrong size"** is the customer's size choice (too_big -> R1 with label fee), not our wrong_item (R5), unless the text says we sent something different (TK-131: 2400 - 800 = 1600). Enforced in the model prompt and by a code guard after the model.
 8. **R12 kit part** = kit price x part list price / sum of kit list prices, rounded half-up, then $8 label fee (TK-109 pan: 12000 x 6000 / 14000 = 5143 - 800 = 4343). A mentioned part wins over the kit name; parts the customer says they are KEEPING are dropped.
 9. Deliver over its deadline: we reply `deferred` and let the work finish in the background (rare).
 10. During Check contract `world.mcp_url` is synthetic; we only call the world when it starts with `https://`. Deliver against a synthetic world returns `rejected` with that reason.
@@ -53,6 +56,15 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * B4 real tool names: helpdesk_set_status, payments_refund, payments_credit (not the preview's *_line names); policy_list -> `pages`, policy_read(page_id).
 * B5 kit part matching (TK-109). B7 keyword fallback negation ("never used it").
 * Discovery: `harness/discovery.py` reads the policy page and asks ~32 specific questions (+ suggested_questions, max 60), logged to conversations/. Simple numeric answers (approval limit, label fee, windows, R7 %, repeat-return limit) override the policy (logged as ERROR "DISCOVERY OVERRIDE"); others are logged as "DISCOVERY NOT IMPLEMENTED".
+
+## Fixes from Halden run 01a27ea4 (graded run 2, score 93; outcome 37/41, availability 36/47 in time)
+* Lateness: no lock or queue; each ticket made ~10 world calls one after another and the world slowed to 5-20 s per call with 3-6 tickets in flight. Now:
+  - **Watchdog** (`relay.deliver_with_watchdog`, `config.WATCHDOG_S` = 50 s after `sent_at`): if the work is not done it answers `deferred`, which is stored as the first answer for that request_id (a resend gets it back). The work keeps running in the background and writes the real outcome to deliveries/ (`status`, `answered_status`, `watchdog_deferred`, `served_by_version`, `rules`, `amount_cents`, `elapsed_s`); ERROR log "WATCHDOG DEFERRED <ticket>".
+  - **Parallel steps**: the ack runs alongside the work; after get_ticket, the order lookup, the returns count and the model run together; money calls run together (each has its own idempotency key); then note, reply and status together.
+  - **Model**: 8 s per model, 15 s in total, then the keyword reader. A 429 puts that model on cooldown until its reset time (Retry-After / x-ratelimit-reset-*); while Groq cools down, Gemini goes first.
+  - **World calls**: 15 s per attempt, then retried with the SAME args, so the same idempotency key (it is built once per logical call, never on retry). A suspect connection is retired for new calls and closed 60 s later, so other tickets' in-flight calls are not cut off.
+  - **4 pollers** (the relay maximum).
+* Discovery: run-2 people answered by keyword, so long questions got the wrong clause (R4, R6, R7 never stated). Rule questions are now short, in the policy's own words ("R6 Cap: what is the most a refund or credit can be?"). Pass 2 re-asks any rule whose reply did not quote it (Ivy, then Tomas, within the 60-question budget). The restocking-fee gap now fires only when an answer mentions restocking.
 
 ## Run scoping
 * product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).

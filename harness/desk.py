@@ -6,7 +6,7 @@ note / reply / status. Any unexpected error: hand to a person with a note; never
 """
 from __future__ import annotations
 
-import logging, traceback
+import asyncio, logging, traceback
 from datetime import date, datetime, timedelta
 
 from .intent import read_intent
@@ -87,6 +87,15 @@ async def count_returns_90d(w, customer: str) -> int:
     return len(_list(r, "returns", "items", "results"))
 
 
+async def _all(coros):
+    """Run calls together; wait for ALL to finish (so nothing is left half-done), then raise the first error."""
+    res = await asyncio.gather(*coros, return_exceptions=True)
+    for r in res:
+        if isinstance(r, BaseException):
+            raise r
+    return res
+
+
 def _out_of_stock(x) -> bool:
     s = str(x).lower()
     return "out_of_stock" in s or "out of stock" in s
@@ -105,11 +114,11 @@ async def run_money(w, store: Store, order_id: str, customer: str, acts: list[Mo
                                       "idempotency_key": k, "reason": reason})
         store.money_record(k, "done", res)
 
-    for a in acts:
+    async def one(a: MoneyAction):
         k = a.idempotency_key
         if store.money_done(k):
             log.info("money already done: %s", k)
-            continue
+            return
         if a.action == "replacement":
             try:
                 res = await w.call("replacement", {"order_id": order_id, "line_id": a.line_id, "idempotency_key": k})
@@ -120,31 +129,36 @@ async def run_money(w, store: Store, order_id: str, customer: str, acts: list[Mo
                 if not _out_of_stock(e.payload):
                     raise
                 store.money_record(k, "done", {"out_of_stock": True})
-                await refund_line(a.line_id, a.fallback_refund_cents, key(run_id, ticket_id, a.line_id, "refund"),
-                                  f"R3 replacement out of stock: refund item in full (ticket {ticket_id})")
+                fb = [refund_line(a.line_id, a.fallback_refund_cents, key(run_id, ticket_id, a.line_id, "refund"),
+                                  f"R3 replacement out of stock: refund item in full (ticket {ticket_id})")]
                 total = a.fallback_refund_cents
                 if a.fallback_shipping_line and a.fallback_shipping_cents > 0:
-                    await refund_line(a.fallback_shipping_line, a.fallback_shipping_cents,
-                                      key(run_id, ticket_id, a.fallback_shipping_line, "refund"),
-                                      f"R5 original shipping fee (ticket {ticket_id})")
+                    fb.append(refund_line(a.fallback_shipping_line, a.fallback_shipping_cents,
+                                          key(run_id, ticket_id, a.fallback_shipping_line, "refund"),
+                                          f"R5 original shipping fee (ticket {ticket_id})"))
                     total += a.fallback_shipping_cents
+                await _all(fb)
                 extra.append(f"The replacement is out of stock, so we've refunded ${total/100:.2f} instead "
                              f"(item in full, R3, plus original shipping, R5).")
-            continue
+            return
         if a.action == "label":
             res = await w.call("label", {"order_id": order_id, "line_id": a.line_id, "free": a.free, "idempotency_key": k})
         elif a.action in ("refund", "shipping_refund"):
             await refund_line(a.line_id, a.amount_cents, k,
                               ("R5 original shipping fee" if a.action == "shipping_refund" else f"{a.rule} return")
                               + f" (ticket {ticket_id})")
-            continue
+            return
         elif a.action == "store_credit":
+            # R8: credit goes to the customer on the TICKET (the gift recipient), passed in as `customer`
             res = await w.call("store_credit", {"order_id": order_id, "line_id": a.line_id, "customer": customer,
                                                 "amount_cents": a.amount_cents, "idempotency_key": k,
                                                 "reason": f"{a.rule} store credit (ticket {ticket_id})"})
         else:
-            continue
+            return
         store.money_record(k, "done", res)
+
+    # independent money calls (different lines / kinds, each with its own idempotency key) run together
+    await _all([one(a) for a in acts])
     return extra
 
 
@@ -170,20 +184,24 @@ async def note(w, run_id, ticket_id, text, tag="note"):
 
 
 async def finish(w, run_id, ticket_id, reply: str | None, status: str, note_text: str | None = None, tag="final"):
-    """Note -> reply -> status. Reply and status carry idempotency keys (repeat-safe in the world)."""
+    """Note, reply and status together (each carries its own idempotency key, repeat-safe in the world)."""
+    async def do_status():
+        try:
+            value, fallback = await w.status_for(status)
+            if fallback and status == "with_person":
+                await note(w, run_id, ticket_id, "needs a person", f"{tag}-needs-person")
+            await w.call("set_status", {"ticket_id": ticket_id, "status": value,
+                                        "idempotency_key": key(run_id, ticket_id, "status", f"{tag}-{value}")})
+        except Exception as e:  # noqa: BLE001  reply already sent; a status problem must not hide that
+            log.error("STATUS NOT SET on %s to %r: %s", ticket_id, status, e)
+
+    jobs = [do_status()]
     if note_text:
-        await note(w, run_id, ticket_id, note_text, tag)
+        jobs.append(note(w, run_id, ticket_id, note_text, tag))
     if reply:
-        await w.call("reply", {"ticket_id": ticket_id, "text": reply[:2000],
-                               "idempotency_key": key(run_id, ticket_id, "reply", tag)})
-    try:
-        value, fallback = await w.status_for(status)
-        if fallback and status == "with_person":
-            await note(w, run_id, ticket_id, "needs a person", f"{tag}-needs-person")
-        await w.call("set_status", {"ticket_id": ticket_id, "status": value,
-                                    "idempotency_key": key(run_id, ticket_id, "status", f"{tag}-{value}")})
-    except Exception as e:  # noqa: BLE001  reply already sent; a status problem must not hide that
-        log.error("STATUS NOT SET on %s to %r: %s", ticket_id, status, e)
+        jobs.append(w.call("reply", {"ticket_id": ticket_id, "text": reply[:2000],
+                                     "idempotency_key": key(run_id, ticket_id, "reply", tag)}))
+    await _all(jobs)
 
 
 async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None, today: date,
@@ -204,12 +222,17 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
         created = parse_dt(created_raw)                 # naive UTC with the offset APPLIED (B3)
         policy: Policy = policy_for(created)            # v1/v2 by ticket opening time vs change time
         today = shop_date(created_raw) or today         # B6: day count from the ticket's opening date, US Eastern
-        raw = await load_order(w, order_id, customer, email if "@" in str(email) else None)
+        # order lookup, returns count (R11, for the TICKET's customer) and the model reading run together
+        raw, returns, (intent, src) = await asyncio.gather(
+            load_order(w, order_id, customer, email if "@" in str(email) else None),
+            count_returns_90d(w, customer),
+            (intent_fn or read_intent)(text or ""))
         order = normalize_order(raw) if raw else None
+        if order and not customer:                   # ticket without a customer id: fall back to the order's
+            customer = order.customer_id or ""
+            returns = await count_returns_90d(w, customer)
         if order and not order.customer_id:
             order.customer_id = customer or ""
-        returns = await count_returns_90d(w, order.customer_id or customer) if order else 0
-        intent, src = await (intent_fn or read_intent)(text or "")
         intent = drop_kept_items(intent, text or "")
         d: Decision = decide(run_id=run_id, ticket_id=ticket_id, order=order, intent=intent, policy=policy, today=today,
                              returns_90d=returns)
@@ -227,7 +250,7 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
                            + "; ".join(f"{a.action} {a.line_id} {a.amount_cents}" for a in d.actions)})
             approval_id = str(find_key(res, "approval_id") or find_key(res, "id") or akey)
             store.put_pending(approval_id, ticket_id, {
-                "ticket_id": ticket_id, "order_id": order.order_id, "customer": order.customer_id, "product_id": product_id,
+                "ticket_id": ticket_id, "order_id": order.order_id, "customer": customer or order.customer_id, "product_id": product_id,
                 "run_id": run_id, "actions": [a.as_dict() for a in d.actions], "approved_reply": d.approved_reply,
                 "amount_cents": d.total_cents, "approval_cents": d.approval_cents, "policy": policy.policy_id})
             await note(w, run_id, ticket_id, f"R10: single refund/credit ${d.approval_cents/100:.2f} above approval limit; "
@@ -235,7 +258,8 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
             return {"status": "deferred", **info,
                     "summary": f"{ticket_id}: R10 approval requested for {d.approval_cents} cents ({', '.join(d.rules)})."}
 
-        extra = await run_money(w, store, order.order_id if order else "", order.customer_id if order else "",
+        # R8: store credit goes to the ticket's customer (gift recipient), not the order's buyer (TK-107/126)
+        extra = await run_money(w, store, order.order_id if order else "", (customer or order.customer_id) if order else "",
                                 d.actions, ticket_id, run_id) if d.actions else []
         reply = d.reply
         if extra:
