@@ -54,10 +54,15 @@ class App:
         t.add_done_callback(self.bg.discard)
         return t
 
-    def _set(self, order_id, **kw):
-        o = self.store.get_order(order_id) or {"order_id": order_id}
+    @staticmethod
+    def okey(run_id, order_id):
+        """Order state is keyed by (run_id, order_id)."""
+        return f"{run_id}:{order_id}"
+
+    def _set(self, okey, **kw):
+        o = self.store.get_order(okey) or {}
         o.update(kw)
-        self.store.put_order(order_id, o)
+        self.store.put_order(okey, o)
         return o
 
     async def submit_order(self, args: dict, run_id: str = "") -> dict:
@@ -70,20 +75,22 @@ class App:
         prior = self.store.get_submit(submit_key)
         if prior:
             return prior
-        product_id = str(args.get("product_id") or order_id)
-        if kind == "change" and not args.get("product_id"):
-            product_id = self._latest_product(run_id) or order_id
+        if kind == "change":
+            product_id = str(args.get("product_id") or self._latest_product(run_id) or f"halden-{run_id[:8]}")
+        else:
+            product_id = str(args.get("product_id") or f"halden-{run_id[:8]}")   # unique per run
         result = {"accepted": True, "product_id": product_id}
         if not self.store.claim_submit(submit_key, result):
             return self.store.get_submit(submit_key)
-        self._set(order_id, run_id=run_id, kind=kind, product_id=product_id, client_name=args.get("client_name"),
+        ok = self.okey(run_id, order_id)
+        self._set(ok, order_id=order_id, run_id=run_id, kind=kind, product_id=product_id, client_name=args.get("client_name"),
                   request_text=args.get("request_text"), virtual_now=args.get("virtual_now"), world=args.get("world"),
                   state="queued", stage="queued", note="accepted", release="",
                   accepted_at=time.time())
         if kind == "change":
-            self._spawn(self._change(order_id))
+            self._spawn(self._change(ok))
         else:
-            self._spawn(self._new_product(order_id))
+            self._spawn(self._new_product(ok))
         return result
 
     def _latest_product(self, run_id):
@@ -93,8 +100,14 @@ class App:
                 return pid
         return None
 
-    def order_status(self, args: dict) -> dict:
-        o = self.store.get_order(str(args.get("order_id") or ""))
+    def order_status(self, args: dict, run_id: str = "") -> dict:
+        oid = str(args.get("order_id") or "")
+        rid = str(args.get("run_id") or run_id or "")
+        o = self.store.get_order(self.okey(rid, oid)) if rid else None
+        if o is None:   # no run_id on the item: newest order with this order_id
+            row = self.store.db.execute("SELECT data FROM orders WHERE order_id LIKE ? ORDER BY updated DESC",
+                                        (f"%:{oid}",)).fetchone()
+            o = json.loads(row[0]) if row else None
         if not o:
             return {"state": "failed", "stage": "unknown", "note": "unknown order_id", "release": ""}
         return {"state": o.get("state", "queued"), "stage": o.get("stage", ""), "note": str(o.get("note", ""))[:500],
@@ -108,8 +121,9 @@ class App:
         self.worlds[product_id] = w
         return w
 
-    async def _new_product(self, order_id: str):
-        o = self.store.get_order(order_id)
+    async def _new_product(self, okey: str):
+        o = self.store.get_order(okey)
+        order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
         self.store.put_product(pid, {"product_id": pid, "order_id": order_id, "run_id": run_id, "world": o.get("world"),
                                      "version": "", "change": None})
@@ -117,22 +131,28 @@ class App:
         self.worlds[pid] = w
         conv = config.CONVERSATIONS / f"{run_id}.jsonl"
         try:
-            self._set(order_id, state="discovering", stage="discovering", note="reading brief and asking people")
+            self._set(okey, state="discovering", stage="discovering", note="reading brief and asking people")
             if w.real:
                 tools = await w.list_all_tools()
                 dump_schemas(config.DOCS / f"world_tools_{run_id}.json", tools)
                 self._check_tools(w, run_id)
                 brief = await w.call("view", {}, kind="factory")
                 dump_schemas(config.DOCS / f"brief_{run_id}.json", brief)
-                people = self._people(brief)
-                for who, qs in QUESTIONS.items():
-                    pname = next((p for p in people if who in p.lower()), who)
+                people = self._people(brief)            # brief.personas[].id, e.g. "sam"
+                asked = 0
+                for pid_ in people:
+                    qs = next((qs for who, qs in QUESTIONS.items() if who in pid_.lower()), [])
                     for q in qs:
+                        if asked >= 15:
+                            break
+                        asked += 1
                         try:
-                            a = await w.call("ask_person", {"person": pname, "question": q}, kind="factory", timeout=60)
+                            a = await w.call("ask_person", {"person": pid_, "question": q}, kind="factory", timeout=60)
                         except Exception as e:  # noqa: BLE001
                             a = {"error": str(e)[:300]}
-                        jsonl(conv, {"t": time.time(), "order_id": order_id, "person": pname, "question": q, "answer": a})
+                        jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": pid_, "question": q, "answer": a})
+                if not asked:
+                    log.error("NO KNOWN PERSONAS in brief: %s", people)
                 try:
                     pl = await w.call("policy_list", {}, kind="factory")
                     pols = {"list": pl, "read": []}
@@ -145,14 +165,14 @@ class App:
                     dump_schemas(config.DOCS / f"policy_{run_id}.json", pols)
                 except Exception as e:  # noqa: BLE001
                     log.warning("policy read failed: %s", e)
-            self._set(order_id, state="building", stage="building", note="refund desk R1-R12, policy v1")
-            self._set(order_id, state="testing", stage="testing", note="running E1-E10 in-process")
+            self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
+            self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
             from .selfcheck import run_selfcheck
             ok, report = await run_selfcheck()
             (config.LOGS / f"selfcheck_{run_id}.json").write_text(json.dumps(report, indent=1))
             if not ok:
                 log.error("SELFCHECK FAILED: %s", [r for r in report if not r["ok"]])
-            self._set(order_id, state="deploying", stage="deploying", note=f"selfcheck {'passed' if ok else 'had failures'}")
+            self._set(okey, state="deploying", stage="deploying", note=f"selfcheck {'passed' if ok else 'had failures'}")
             release = {"product_id": pid, "version": "1.0.0", "notes": "refund desk v1, R1-R12, policy v1"}
             if w.real:
                 res = None
@@ -171,16 +191,17 @@ class App:
             self.store.put_product(pid, p)
             self._release_line(run_id, order_id, pid, "1.0.0", "refund desk v1, R1-R12, policy v1",
                                "" if w.real else "synthetic world (contract check)")
-            self._set(order_id, state="live", stage="live", note="refund desk live", release="1.0.0")
+            self._set(okey, state="live", stage="live", note="refund desk live", release="1.0.0")
         except Exception as e:  # noqa: BLE001
             log.error("order %s failed: %s\n%s", order_id, e, traceback.format_exc())
-            self._set(order_id, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
+            self._set(okey, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
 
-    async def _change(self, order_id: str):
-        o = self.store.get_order(order_id)
+    async def _change(self, okey: str):
+        o = self.store.get_order(okey)
+        order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
         try:
-            self._set(order_id, state="building", stage="building", note="policy v2: 45-day holiday window, +10% late "
+            self._set(okey, state="building", stage="building", note="policy v2: 45-day holiday window, +10% late "
                                                                        "credit, $150 approval limit")
             p = self.store.get_product(pid) or {"product_id": pid, "run_id": run_id, "world": o.get("world")}
             if o.get("world") and not p.get("world"):
@@ -190,7 +211,7 @@ class App:
                            "policy": "v2", "switched_wall": time.time()}
             p["version"] = "1.1.0"
             self.store.put_product(pid, p)
-            self._set(order_id, state="deploying", stage="deploying", note="v2 switched; reporting live")
+            self._set(okey, state="deploying", stage="deploying", note="v2 switched; reporting live")
             w = self.world_for(pid)
             if not w.real and o.get("world"):
                 w = world_from(o.get("world"), run_id)
@@ -207,14 +228,14 @@ class App:
                     raise RuntimeError("report_change_live failed")
             self._release_line(run_id, order_id, pid, "1.1.0", "policy v2 (45-day holiday window, +10% late credit, "
                                                                "$150 approval limit)", "" if w.real else "synthetic")
-            self._set(order_id, state="live", stage="live", note="v2 live", release="1.1.0")
+            self._set(okey, state="live", stage="live", note="v2 live", release="1.1.0")
         except Exception as e:  # noqa: BLE001
             log.error("change %s failed: %s", order_id, e)
-            self._set(order_id, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
+            self._set(okey, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
 
     def _people(self, brief) -> list[str]:
         out = []
-        for p in (find_key(brief, "people") or []):
+        for p in (find_key(brief, "personas") or find_key(brief, "people") or []):
             if isinstance(p, dict):
                 out.append(str(p.get("id") or p.get("person_id") or p.get("name")))
             else:
@@ -251,17 +272,23 @@ class App:
             return POLICY_V2 if (t is None or t >= eff) else POLICY_V1
         return pick
 
-    async def deliver(self, args: dict, run_id: str = "") -> dict:
+    def _dkey(self, args, run_id):
+        """deliver dedupe key: (run, request_id). The run comes from the product record."""
         rid = str(args.get("request_id") or "")
-        prior = self.store.get_deliver(rid) if rid else None
+        prod = self.store.get_product(str(args.get("product_id") or "")) or {}
+        return f"{prod.get('run_id') or run_id}:{rid}" if rid else ""
+
+    async def deliver(self, args: dict, run_id: str = "") -> dict:
+        dk = self._dkey(args, run_id)
+        prior = self.store.get_deliver(dk) if dk else None
         if prior:
             return prior
-        if rid in self.inflight:
-            return await asyncio.shield(self.inflight[rid])
+        if dk in self.inflight:
+            return await asyncio.shield(self.inflight[dk])
         task = asyncio.create_task(self._deliver(args, run_id))
-        if rid:
-            self.inflight[rid] = task
-            task.add_done_callback(lambda _t: self.inflight.pop(rid, None))
+        if dk:
+            self.inflight[dk] = task
+            task.add_done_callback(lambda _t: self.inflight.pop(dk, None))
         return await asyncio.shield(task)
 
     async def _deliver(self, args: dict, run_id: str) -> dict:
@@ -279,7 +306,7 @@ class App:
             at = find_key(args, "app_token")
             if at and at != w.app_token:
                 w.app_token = at
-            if not w.real:
+            if not w.real and kind in ("ticket.created", "ticket_created", "ticket", "approval.decided", "approval_decided"):
                 res = {"status": "rejected", "summary": "world is synthetic (no https mcp_url); no action taken"}
             elif kind in ("ticket.created", "ticket_created", "ticket"):
                 res = await handle_ticket(w, self.store, ticket_id=str(payload.get("ticket_id")),
@@ -295,11 +322,14 @@ class App:
                 jsonl(config.LOGS / "settled.jsonl", {"t": time.time(), "payload": payload})
                 res = {"status": "handled", "summary": "refund.settled recorded"}
             else:
-                res = {"status": "rejected", "summary": f"unknown deliver kind {kind}"}
+                # unknown kinds (e.g. schedule.*): acknowledge safely, no money, no world calls; logged below
+                log.warning("UNKNOWN DELIVER KIND %s payload=%s", kind, str(payload)[:300])
+                res = {"status": "handled", "summary": f"{kind}: no action needed by the refund desk; recorded, no money moved."}
         out = {"request_id": rid, "status": res["status"], "served_by_version": version,
                "summary": str(res.get("summary", ""))[:2000]}
-        if rid:
-            out = self.store.put_deliver(rid, out)    # store before replying; first result wins
+        dk = self._dkey(args, run_id)
+        if dk:
+            out = self.store.put_deliver(dk, out)     # store before replying; first result wins
         info = {k: v for k, v in res.items() if k not in ("summary",)}
         jsonl(config.DELIVERIES / f"{(product or {}).get('run_id') or run_id or 'norun'}.jsonl",
               {"time": time.time(), "request_id": rid, "kind": kind, "ticket_id": payload.get("ticket_id"),

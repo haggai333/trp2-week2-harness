@@ -23,7 +23,7 @@ _extra: list[str] = []
 
 def add_secret(s: str):
     """Register a runtime secret (e.g. world tokens) so it is scrubbed from logs."""
-    if s and s not in _extra:
+    if s and len(s) >= 12 and s not in _extra:   # short test tokens ("a") must never be treated as secrets
         _extra.append(s)
 
 

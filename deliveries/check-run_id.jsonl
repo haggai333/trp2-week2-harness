@@ -1,0 +1,1 @@
+{"time": 1797416556.5845363, "request_id": "check-request_id", "kind": "check-kind", "ticket_id": null, "status": "rejected", "served_by_version": "1.0.0", "rules": null, "amount_cents": null, "ticket_status": null, "policy": null, "intent_source": null, "summary": "world is synthetic (no https mcp_url); no action taken", "virtual_now": "2026-01-05T08:00:00+00:00"}

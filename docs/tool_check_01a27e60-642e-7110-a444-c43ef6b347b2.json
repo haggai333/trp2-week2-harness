@@ -1,0 +1,78 @@
+{
+ "view": {
+  "factory": "view",
+  "app": null
+ },
+ "ask_person": {
+  "factory": "ask_person",
+  "app": null
+ },
+ "practice_reset": {
+  "factory": "practice_reset",
+  "app": null
+ },
+ "mark_build_complete": {
+  "factory": "mark_build_complete",
+  "app": null
+ },
+ "report_change_live": {
+  "factory": "report_change_live",
+  "app": null
+ },
+ "policy_list": {
+  "factory": null,
+  "app": null
+ },
+ "policy_read": {
+  "factory": null,
+  "app": null
+ },
+ "get_ticket": {
+  "factory": "helpdesk_get_ticket",
+  "app": "helpdesk_get_ticket"
+ },
+ "reply": {
+  "factory": "helpdesk_reply",
+  "app": "helpdesk_reply"
+ },
+ "set_status": {
+  "factory": "helpdesk_set_status",
+  "app": "helpdesk_set_status"
+ },
+ "note": {
+  "factory": null,
+  "app": null
+ },
+ "customer_returns": {
+  "factory": null,
+  "app": null
+ },
+ "find_orders": {
+  "factory": null,
+  "app": null
+ },
+ "get_order": {
+  "factory": null,
+  "app": null
+ },
+ "refund": {
+  "factory": "payments_refund",
+  "app": "payments_refund"
+ },
+ "store_credit": {
+  "factory": "payments_issue_credit",
+  "app": "payments_issue_credit"
+ },
+ "replacement": {
+  "factory": null,
+  "app": null
+ },
+ "label": {
+  "factory": null,
+  "app": null
+ },
+ "request_approval": {
+  "factory": "teamchat_request_approval",
+  "app": "teamchat_request_approval"
+ }
+}

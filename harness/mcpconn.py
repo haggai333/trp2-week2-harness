@@ -49,7 +49,7 @@ class ToolError(Exception):
     def is_unavailable(self) -> bool:
         """True for a 503 / temporarily-unavailable answer (safe to retry)."""
         s = json.dumps(self.payload).lower() if not isinstance(self.payload, str) else self.payload.lower()
-        return "503" in s or "unavailable" in s or "try again" in s
+        return any(w in s for w in ("503", "unavailable", "try again", "brownout", "temporar", "timeout", "overloaded"))
 
     def text(self) -> str:
         return json.dumps(self.payload).lower() if not isinstance(self.payload, str) else self.payload.lower()
@@ -67,4 +67,14 @@ def parse_result(res, tool="?") -> dict:
             payload = {"text": txt}
     if d.get("isError"):
         raise ToolError(tool, payload)
+    # Sim Hours world envelope: {"ok": bool, "data": {..., "response": {...}}, "error": {...}, "grade": ...}
+    if isinstance(payload, dict) and "ok" in payload and ("data" in payload or "error" in payload):
+        if payload.get("ok") is False:
+            raise ToolError(tool, payload.get("error") or payload)
+        data = payload.get("data")
+        if isinstance(data, dict) and isinstance(data.get("response"), dict):
+            inner = dict(data["response"])
+            inner.setdefault("_envelope", {k: v for k, v in data.items() if k != "response"})
+            return inner
+        payload = data if data is not None else {}
     return payload if isinstance(payload, dict) else {"result": payload}

@@ -23,14 +23,15 @@ CANDIDATES = {
     "policy_list": ["policy_list", "policies_list"],
     "policy_read": ["policy_read", "policy_get"],
     "get_ticket": ["helpdesk_get_ticket", "helpdesk_ticket_get"],
+    "post": ["teamchat_post"],
     "reply": ["helpdesk_reply", "helpdesk_send_reply", "helpdesk_add_reply", "helpdesk_respond", "helpdesk_public_reply"],
     "set_status": ["helpdesk_set_status", "helpdesk_update_status", "helpdesk_status", "helpdesk_update_ticket"],
     "note": ["helpdesk_note", "helpdesk_add_note", "helpdesk_internal_note"],
     "customer_returns": ["helpdesk_customer_returns", "payments_customer_returns"],
     "find_orders": ["payments_find_orders", "payments_search_orders"],
-    "get_order": ["payments_get_order", "payments_order", "payments_order_get"],
+    "get_order": ["payments_get", "payments_get_order", "payments_order", "payments_order_get"],
     "refund": ["payments_refund", "payments_issue_refund", "payments_create_refund"],
-    "store_credit": ["payments_store_credit", "payments_issue_store_credit", "payments_credit"],
+    "store_credit": ["payments_issue_credit", "payments_store_credit", "payments_issue_store_credit", "payments_credit"],
     "replacement": ["payments_replacement", "payments_create_replacement", "payments_send_replacement"],
     "label": ["payments_label", "payments_create_label", "payments_return_label"],
     "request_approval": ["teamchat_request_approval"],
@@ -51,9 +52,9 @@ ALIASES = {
     "reason": ["reason", "memo", "description"],
     "free": ["free", "prepaid", "waive_fee", "free_label"],
     "channel": ["channel"],
-    "summary": ["summary", "text", "message", "description"],
+    "summary": ["summary", "reason", "text", "message", "description"],
     "subject": ["subject", "title"],
-    "person": ["person", "name", "to", "who", "person_id"],
+    "person": ["persona_id", "person", "person_id"],
     "question": ["question", "text", "message"],
     "release": ["release"],
     "version": ["version"],
@@ -162,7 +163,7 @@ class World:
                 # We ALWAYS send cents unchanged; a dollars-looking schema is only reported.
                 p = props[target]
                 desc = (p.get("description") or "").lower()
-                if p.get("type") == "number" or "dollar" in desc or ("cent" not in target.lower() and "cent" not in desc):
+                if p.get("type") == "number" or "dollar" in desc or ("cent" not in target.lower() and "cent" not in desc and "minor unit" not in desc):
                     log.error("AMOUNT SCHEMA LOOKS LIKE DOLLARS: %s.%s (type=%s) - sending cents %r UNCHANGED",
                               tool, target, p.get("type"), v)
             if k == "status":

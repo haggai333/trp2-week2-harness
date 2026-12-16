@@ -10,7 +10,7 @@ RELAY_URL = os.environ.get("SIMHOURS_RELAY_URL", "https://simhours.10academy.org
 RELAY_KEY = _ENV.get("SIMHOURS_RELAY_KEY") or ""
 GROQ_API_KEY = _ENV.get("GROQ_API_KEY") or ""
 GEMINI_API_KEY = _ENV.get("GEMINI_API_KEY") or ""
-GROQ_MODEL = _ENV.get("GROQ_MODEL") or "llama-3.3-70b-versatile"
+GROQ_MODEL = _ENV.get("GROQ_MODEL") or "openai/gpt-oss-120b"
 GEMINI_MODELS = [m for m in (_ENV.get("GEMINI_MODEL") or "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest").split(",") if m]
 GEMINI_MODEL = GEMINI_MODELS[0]
 

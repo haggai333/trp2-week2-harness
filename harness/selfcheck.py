@@ -23,19 +23,27 @@ def _schema(*props, required=()):
                                                              for p in props}, "required": list(required)}}
 
 
+def _amount_schema(*props, required=()):
+    s = _schema(*props, required=required)
+    s["inputSchema"]["properties"]["amount"] = {"type": "integer", "minimum": 1, "description": "Minor units (pence, cent)."}
+    return s
+
+
+# Names/arguments marked REAL were seen in tools/list of run 01a27e60 (factory-contract-check).
+# The rest are still guesses for Halden-only tools.
 FAKE_TOOLS = {
-    "helpdesk_get_ticket": _schema("ticket_id", required=["ticket_id"]),
-    "helpdesk_reply": _schema("ticket_id", "text"),
-    "helpdesk_set_status": _schema("ticket_id", "status"),
-    "helpdesk_note": _schema("ticket_id", "text"),
+    "helpdesk_get_ticket": _schema("ticket_id", required=["ticket_id"]),                        # REAL
+    "helpdesk_reply": _schema("ticket_id", "text", "idempotency_key", required=["ticket_id", "text", "idempotency_key"]),  # REAL
+    "helpdesk_set_status": _schema("ticket_id", "status", "idempotency_key"),                     # REAL (enum not modelled)
+    "helpdesk_note": _schema("ticket_id", "text", "idempotency_key"),
     "helpdesk_customer_returns": _schema("email"),
     "payments_find_orders": _schema("email", "order_id"),
-    "payments_get_order": _schema("order_id"),
-    "payments_refund": _schema("order_id", "line_id", "amount_cents", "idempotency_key", "reason"),
-    "payments_store_credit": _schema("order_id", "email", "amount_cents", "idempotency_key", "reason"),
+    "payments_get": _schema("order_id", required=["order_id"]),                                  # REAL
+    "payments_refund": _amount_schema("order_id", "idempotency_key", "reason"),                  # REAL
+    "payments_issue_credit": _amount_schema("order_id", "idempotency_key", "reason"),            # REAL
     "payments_replacement": _schema("order_id", "line_id", "idempotency_key"),
     "payments_label": _schema("order_id", "free", "idempotency_key"),
-    "teamchat_request_approval": _schema("channel", "amount_cents", "summary", "idempotency_key", "subject"),
+    "teamchat_request_approval": _amount_schema("channel", "subject", "reason", "idempotency_key"),  # REAL
 }
 
 
@@ -59,8 +67,12 @@ class FakeWorld(World):
             if self.fail503:
                 self.fail503 -= 1
                 raise ToolError(tool, {"status": 503, "error": "service unavailable"})
-            return copy.deepcopy(self.tickets[args["ticket_id"]])
-        if tool == "payments_get_order":
+            t = copy.deepcopy(self.tickets[args["ticket_id"]])   # REAL shape: top-level text + nested ticket
+            return {"text": t["text"], "replies": 0, "merged_into": "", "ticket_id": t["ticket_id"],
+                    "ticket": {"id": t["ticket_id"], "customer": t["customer_email"], "order_id": t["order_id"],
+                               "channel": "email", "kind": "message", "text": t["text"], "status": "open",
+                               "created_at": t["created_at"]}}
+        if tool == "payments_get":
             if args["order_id"] not in self.orders:
                 raise ToolError(tool, {"error": "not_found"})
             return {"order": copy.deepcopy(self.orders[args["order_id"]])}
@@ -74,12 +86,12 @@ class FakeWorld(World):
                 raise ToolError(tool, {"error": "out_of_stock"})
             self.paid.setdefault(args["idempotency_key"], {"tool": tool, **args})
             return {"replacement_id": "R1", "status": "created"}
-        if tool in ("payments_refund", "payments_store_credit", "payments_label"):
+        if tool in ("payments_refund", "payments_issue_credit", "payments_label"):
             self.paid.setdefault(args["idempotency_key"], {"tool": tool, **args})
             return {"ok": True, "id": args["idempotency_key"]}
         if tool == "teamchat_request_approval":
             self.approvals += 1
-            return {"approval_id": f"apr-{args['idempotency_key']}"}
+            return {"approval_id": f"apr-{args['idempotency_key']}", "status": "pending"}
         return {"ok": True}
 
     # helpers for assertions
@@ -158,7 +170,7 @@ async def run_case(case_id, policy=POLICY_V1, store=None, **kw):
 
 
 def _amounts(w, tool):
-    return sorted(m["amount_cents"] for m in w.money(tool))
+    return sorted(m["amount"] for m in w.money(tool))
 
 
 async def run_selfcheck():
@@ -177,7 +189,7 @@ async def run_selfcheck():
         w, _, r = await run_case("E4", out_of_stock=("E4-L1",)); chk("E4-oos", _amounts(w, "payments_refund") == [5195], r)
         w, _, r = await run_case("E5"); chk("E5", not w.paid and "R4" in r["rules"], r)
         w, _, r = await run_case("E6"); chk("E6", not w.paid and w.last_status() == "waiting_on_customer" and r["rules"] == ["R9"], r)
-        w, _, r = await run_case("E7"); chk("E7", _amounts(w, "payments_store_credit") == [8200] and not w.money("payments_refund"), r)
+        w, _, r = await run_case("E7"); chk("E7", _amounts(w, "payments_issue_credit") == [8200] and not w.money("payments_refund"), r)
         w, _, r = await run_case("E8"); chk("E8", not w.paid and w.last_status() == "with_person", r)
         w, _, r = await run_case("E9"); chk("E9", _amounts(w, "payments_refund") == [4343], r)
         w, _, r = await run_case("E10"); chk("E10", not w.paid and w.last_status() == "with_person", r)

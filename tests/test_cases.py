@@ -9,7 +9,7 @@ from harness.store import Store
 
 
 def amounts(w, tool):
-    return sorted(m["amount_cents"] for m in w.money(tool))
+    return sorted(m["amount"] for m in w.money(tool))
 
 
 async def test_E1_refund_17200_solved_no_approval():
@@ -25,7 +25,7 @@ async def test_E2_approval_then_refund_41200():
     w, _, r = await run_case("E2", store=store)
     assert r["status"] == "deferred" and w.approvals == 1 and not w.money("payments_refund")
     appr = [a for t, a in w.log if t == "teamchat_request_approval"][0]
-    assert appr["channel"] == "refund-approvals" and appr["amount_cents"] == 41200
+    assert appr["channel"] == "refund-approvals" and appr["amount"] == 41200 and "#" not in appr["channel"]
     aid = f"apr-{appr['idempotency_key']}"
     res = await desk.handle_approval(lambda _p: w, store, {"approval_id": aid, "decision": "approved", "amount": 41200,
                                                           "subject": "x", "by": "tomas"}, "wh-1")
@@ -84,7 +84,7 @@ async def test_E6_ask_only():
 
 async def test_E7_gift_store_credit_8200():
     w, _, _ = await run_case("E7")
-    assert amounts(w, "payments_store_credit") == [8200] and not w.money("payments_refund")
+    assert amounts(w, "payments_issue_credit") == [8200] and not w.money("payments_refund")
 
 
 async def test_E8_injury_to_person():
@@ -106,7 +106,7 @@ async def test_E10_many_returns_to_person():
 async def test_v2_E1_needs_approval_17200():
     w, _, r = await run_case("E1", POLICY_V2)
     appr = [a for t, a in w.log if t == "teamchat_request_approval"]
-    assert r["status"] == "deferred" and appr[0]["amount_cents"] == 17200 and not w.money("payments_refund")
+    assert r["status"] == "deferred" and appr[0]["amount"] == 17200 and not w.money("payments_refund")
 
 
 async def test_v2_E3_credit_16720():
@@ -160,3 +160,24 @@ async def test_prompt_injection_ignored():
 def test_idempotency_key_includes_run_id():
     assert key("run-1", "T1", "L1", "refund") == "run-1:T1:L1:refund"
     assert key("run-1", "T1", "L1", "refund") != key("run-2", "T1", "L1", "refund")
+
+
+async def test_reply_and_status_carry_idempotency_keys():
+    w, _, _ = await run_case("E1")
+    for t, a in w.log:
+        if t in ("helpdesk_reply", "helpdesk_set_status"):
+            assert a["idempotency_key"].startswith(RUN + ":T-E1:")
+
+
+def test_world_envelope_is_unwrapped_and_errors_raise():
+    import pytest
+    from harness.mcpconn import parse_result, ToolError
+    ok = {"structuredContent": {"ok": True, "data": {"status": "ok", "replayed": False, "tool": "helpdesk_get_ticket",
+          "response": {"text": "Please refund order CKO-1, 10.00.", "ticket": {"id": "CK-1", "order_id": "CKO-1"}}},
+          "error": None, "grade": None}}
+    r = parse_result(ok)
+    assert r["text"].startswith("Please refund") and r["ticket"]["order_id"] == "CKO-1"
+    bad = {"structuredContent": {"ok": False, "data": None, "error": {"code": "invalid_args",
+           "message": "helpdesk_reply: check arguments"}, "grade": None}}
+    with pytest.raises(ToolError):
+        parse_result(bad)

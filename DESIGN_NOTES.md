@@ -22,7 +22,20 @@ Sim Hours -> relay (`endpoint_inbox_next` long-poll, 3 pollers, one MCP session)
 9. Deliver over its deadline: we reply `deferred` and let the work finish in the background (rare).
 10. During Check contract `world.mcp_url` is synthetic; we only call the world when it starts with `https://`. Deliver against a synthetic world returns `rejected` with that reason.
 
+## Facts from contract-check run 01a27e60 (16 Dec)
+* Every world result is wrapped: `{ok, data:{status, replayed, tool, response:{...}}, error, grade}`; `ok:false` -> error `{code, message}`. `mcpconn.parse_result` unwraps to `response` and raises on `ok:false`.
+* Real tools (check world): ask_person(persona_id, question), view, mark_build_complete(order_id, release), report_change_live(order_id, version), helpdesk_get_ticket(ticket_id), helpdesk_reply(ticket_id, text, idempotency_key), helpdesk_set_status(ticket_id, status enum open|pending|solved|closed, idempotency_key), helpdesk_search, helpdesk_merge, payments_get(order_id), payments_refund(order_id, amount, reason, idempotency_key), payments_issue_credit(order_id, amount, reason, idempotency_key), teamchat_request_approval(channel, subject, amount, reason, idempotency_key), teamchat_get_approval, teamchat_post. Amounts are integers in minor units (cents).
+* Ticket shape: top-level `text`, `replies`, `merged_into`, and `ticket:{id, customer, order_id, channel, kind, text, status}`. `customer` is an id (e.g. cust-cko-1), not an email.
+* Personas come from `view` -> `personas[].id`; we ask only personas that exist (max 15 questions).
+* Deliver kinds seen: `ticket.created` (payload ticket_id, order_id, sometimes repeat_of) and `schedule.daily_summary` (payload job). Unknown kinds are answered `handled`, no money, logged.
+* Still unseen (guessed names, logged loudly if missing): replacement, label, note, customer_returns, find_orders, policy_list/read.
+
+## Run scoping
+* product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).
+* Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.
+
 ## Known gaps
 * Order/ticket field names are normalised by guesses (`rules.normalize_order`) until a real run shows the shapes; all world calls are logged to `logs/world_<run_id>.jsonl` and schemas to `docs/world_tools_<run_id>.json`.
 * Discovery answers are saved to `conversations/` but not automatically turned into rule changes.
-* Groq key currently returns 401 (invalid key) - Gemini is doing the work until it is replaced.
+* Groq default model is openai/gpt-oss-120b (llama-3.3-70b-versatile is not available on this key); Gemini lite models are the fallback.
+* Ticket status: our table sends waiting_on_customer / with_person / solved exactly. The check world's enum is open|pending|solved|closed, so the first two are rejected there (logged as ENUM MISMATCH / STATUS NOT SET; reply and money still go through).

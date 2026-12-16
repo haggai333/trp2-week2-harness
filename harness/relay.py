@@ -145,7 +145,7 @@ class Relay:
                 if tool == "describe":
                     return self.app.describe(args), None
                 if tool == "order_status":
-                    return self.app.order_status(args), None
+                    return self.app.order_status(args, run_id), None
                 if tool == "submit_order":
                     return await asyncio.wait_for(self.app.submit_order(args, run_id), timeout=8), None
                 if tool == "deliver":
@@ -157,7 +157,8 @@ class Relay:
                         prod = self.app.store.get_product(str(args.get("product_id") or "")) or {}
                         out = {"request_id": rid, "status": "deferred", "served_by_version": prod.get("version") or "1.0.0",
                                "summary": "still processing; result recorded when done"}
-                        return self.app.store.put_deliver(rid, out) if rid else out, None
+                        dk = self.app._dkey(args, run_id)
+                        return self.app.store.put_deliver(dk, out) if dk else out, None
                 return None, {"code": "unknown_tool", "message": f"unknown tool {tool}"[:500]}
             return None, {"code": "unknown_kind", "message": f"unknown kind {kind}"[:500]}
         except Exception as e:  # noqa: BLE001

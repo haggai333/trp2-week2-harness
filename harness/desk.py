@@ -140,12 +140,26 @@ async def run_money(w, store: Store, order_id: str, email: str, acts: list[Money
     return extra
 
 
-async def finish(w, ticket_id, reply: str | None, status: str, note: str | None = None):
-    if note:
-        await w.call("note", {"ticket_id": ticket_id, "text": note})
+async def note(w, run_id, ticket_id, text, tag="note"):
+    """Internal note. Uses helpdesk note tool if the world has one; never fatal."""
+    try:
+        await w.call("note", {"ticket_id": ticket_id, "text": text[:2000], "idempotency_key": key(run_id, ticket_id, "note", tag)})
+    except Exception as e:  # noqa: BLE001
+        log.error("NOTE NOT WRITTEN on %s (%s): %s", ticket_id, type(e).__name__, text[:200])
+
+
+async def finish(w, run_id, ticket_id, reply: str | None, status: str, note_text: str | None = None, tag="final"):
+    """Note -> reply -> status. Reply and status carry idempotency keys (repeat-safe in the world)."""
+    if note_text:
+        await note(w, run_id, ticket_id, note_text, tag)
     if reply:
-        await w.call("reply", {"ticket_id": ticket_id, "text": reply})
-    await w.call("set_status", {"ticket_id": ticket_id, "status": status})
+        await w.call("reply", {"ticket_id": ticket_id, "text": reply[:2000],
+                               "idempotency_key": key(run_id, ticket_id, "reply", tag)})
+    try:
+        await w.call("set_status", {"ticket_id": ticket_id, "status": status,
+                                    "idempotency_key": key(run_id, ticket_id, "status", f"{tag}-{status}")})
+    except Exception as e:  # noqa: BLE001  reply already sent; a status problem must not hide that
+        log.error("STATUS NOT SET on %s to %r: %s", ticket_id, status, e)
 
 
 async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None, today: date,
@@ -154,10 +168,12 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
     info = {"rules": [], "amount_cents": 0}
     try:
         t = await w.call("get_ticket", {"ticket_id": ticket_id})
+        # real shape: {"text", "replies", "merged_into", "ticket": {"id","customer","order_id","channel","kind","text","status"}}
         text = t.get("text") if isinstance(t.get("text"), str) else (find_key(t, "text") or find_key(t, "body") or "")
         tk = t.get("ticket", t) if isinstance(t.get("ticket"), dict) else t
-        email = tk.get("customer_email") or tk.get("email") or find_key(tk.get("customer") or {}, "email") \
-            or find_key(tk.get("requester") or {}, "email") or tk.get("from") or ""
+        cust = tk.get("customer")
+        email = tk.get("customer_email") or tk.get("email") or (find_key(cust, "email") if isinstance(cust, dict) else None) \
+            or find_key(tk.get("requester") or {}, "email") or tk.get("from") or (cust if isinstance(cust, str) else "") or ""
         order_id = order_id or tk.get("order_id") or None
         created = parse_dt(tk.get("created_at") or tk.get("opened_at") or tk.get("created"))
         policy: Policy = policy_for(created)
@@ -186,8 +202,8 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
                 "ticket_id": ticket_id, "order_id": order.order_id, "email": order.email, "product_id": product_id,
                 "run_id": run_id, "actions": [a.as_dict() for a in d.actions], "approved_reply": d.approved_reply,
                 "amount_cents": d.total_cents, "policy": policy.policy_id})
-            await w.call("note", {"ticket_id": ticket_id, "text": f"R10: ${d.total_cents/100:.2f} above approval limit; "
-                                  f"approval {approval_id} requested in {APPROVAL_CHANNEL}. Waiting."})
+            await note(w, run_id, ticket_id, f"R10: ${d.total_cents/100:.2f} above approval limit; "
+                                             f"approval {approval_id} requested in {APPROVAL_CHANNEL}. Waiting.", "r10")
             return {"status": "deferred", **info,
                     "summary": f"{ticket_id}: R10 approval requested for {d.total_cents} cents ({', '.join(d.rules)})."}
 
@@ -196,15 +212,15 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
         reply = d.reply
         if extra:
             reply = reply.replace(f"\n\n{SIGNATURE}", " " + " ".join(extra) + f"\n\n{SIGNATURE}")
-        await finish(w, ticket_id, reply, d.status, d.note or None)
+        await finish(w, run_id, ticket_id, reply, d.status, d.note or None)
         return {"status": "handled", **info,
                 "summary": f"{ticket_id}: {d.status}; rules {', '.join(d.rules)}; paid {d.total_cents} cents"
                            f"{'; offer ' + str(d.offer_cents) + ' cents' if d.offer_cents else ''}."}
     except Exception as e:  # noqa: BLE001  never guess money: hand to a person
         log.error("ticket %s failed: %s\n%s", ticket_id, e, traceback.format_exc())
         try:
-            await finish(w, ticket_id, None, "with_person",
-                         f"Refund desk error ({type(e).__name__}); no further money action taken. Needs a person.")
+            await finish(w, run_id, ticket_id, None, "with_person",
+                         f"Refund desk error ({type(e).__name__}); no further money action taken. Needs a person.", "error")
         except Exception:  # noqa: BLE001
             pass
         return {"status": "handled", **info, "ticket_status": "with_person",
@@ -241,13 +257,14 @@ async def handle_approval(world_for, store: Store, body: dict, webhook_id: str |
             reply = p["approved_reply"]
             if extra:
                 reply = reply.replace(f"\n\n{SIGNATURE}", " " + " ".join(extra) + f"\n\n{SIGNATURE}")
-            await finish(w, tid, reply, "solved", f"R10 approval {aid} approved by {body.get('by')}; paid.")
+            await finish(w, p.get("run_id", ""), tid, reply, "solved", f"R10 approval {aid} approved by {body.get('by')}; paid.",
+                         "approved")
             store.set_pending_state(aid, "approved")
             return {"status": "handled", "summary": f"{tid}: approved, paid {p['amount_cents']} cents, solved",
                     "ticket_id": tid, "amount_cents": p["amount_cents"], "rules": ["R10"]}
-        await finish(w, tid, f"Thanks for your patience. A member of our team will follow up on your return "
+        await finish(w, p.get("run_id", ""), tid, f"Thanks for your patience. A member of our team will follow up on your return "
                              f"personally (R10).\n\n{SIGNATURE}", "with_person",
-                     f"R10 approval {aid} {decision or 'not approved'} by {body.get('by')}; no money moved.")
+                     f"R10 approval {aid} {decision or 'not approved'} by {body.get('by')}; no money moved.", "rejected")
         store.set_pending_state(aid, "rejected")
         return {"status": "handled", "summary": f"{tid}: approval {decision}; no money; with person",
                 "ticket_id": tid, "amount_cents": 0, "rules": ["R10"]}
