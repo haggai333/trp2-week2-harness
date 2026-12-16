@@ -1,0 +1,82 @@
+# PLAN_FINALS (Wed 16 Dec night; plan only, no code yet). Checked against FINAL3_RUBRIC.md (verbatim).
+
+Deadlines: Final 1, Final 2, Final 3 and NorthBridge all due **Sat 19 Dec 23:00 EAT**. Friday scenario (larkspur-pantry) opens **Fri 18 Dec 09:00 EAT = 06:00 UTC**.
+
+Decisions taken (16 Dec):
+- **Halden product repo is built OFFLINE** on Thursday from run 01a27ed8's logged brief, conversation and change order (`docs/brief_01a27ed8*`, `conversations/01a27ed8*`). RELEASES.md and CLAIMS.md say: *"built offline from run 01a27ed8's logged brief, not inside a Sim Hours run"*. No further real Halden run.
+- **Bot = separate GitHub bot ACCOUNT** with its own token (`GH_BOT_TOKEN`, `GH_BOT_USER` in .env). Not a GitHub App.
+- **Hidden checks repo = PRIVATE in my personal account**; the bot has no access; the examiner reads it with `HIDDEN_CHECKS_TOKEN` (read-only, that repo only).
+
+## 0. The one big honest fact
+Today the harness *is* the product. Halden rules R1-R12 are hand-written in `harness/rules.py`; the change order (v2) is hard-coded in `app._change` (45 days, +10%, $150); "building" means writing a product record and calling `mark_build_complete`. No product repo, no ledger, no checks gate a release. Final 3 grades a **factory**: brief -> conversation -> mold -> repo + issues -> staged build with ledger -> hidden checks -> gated release -> traffic by version. Friday's shop (larkspur-pantry) is different, so a hand-written Halden desk cannot serve it.
+
+## 1. Final 3 rubric rows -> what a 5 needs -> now -> missing
+| Row | A 5 needs (rubric) | Exists now | Missing |
+|---|---|---|---|
+| **Discovery and molds** | Each mold follows from its logged conversation; **every default marked; each decision carries its reason** | `discovery.py` asks <=60 questions, logs to `conversations/`; numeric answers override policy | No mold file. Mold format must have per field: `value`, `source` (`conversation:<file>#<line>` / `policy:<page>` / `DEFAULT`), `reason`. Non-numeric answers not turned into decisions. Discovery can hang the build (run 3) |
+| **Build and traceability** | Repos + issues made by the harness; each commit names issue + run; **every release commit matches a ledger entry; every ledger figure adds up** | `RELEASES.md` lines written by harness | Bot account; repo per product; issues; commit message `#<issue> run=<run_id>`; `ledger/` with one entry per commit (sha); totals recomputed from rows by a script (`ledger_check.py`) so they always add up. RELEASES.md lines must carry the product repo + commit sha |
+| **Checks and gate** | Checks outside builders' reach; gate released on them; **every rule has a check; money-moving checks run more than once; record of which planted bugs were caught** | pytest E1-E10 etc., in the harness repo (readable) | Private checks repo; examiner model != builder (config file); `rule -> checks` coverage table (fails the gate if a rule has none); money checks run twice (second run = same idempotency keys, no new money); gate records in `ledger/gate_<run>.jsonl`; `ledger/planted_bugs.md` (bug, rule, check that caught it, or "missed") |
+| **Deployment and traffic** | Routes to versions, handles repeats, **switch keeps serving; every delivery attributed to the version that served it** | One process serves v1/v2 by ticket opening time; dedupe by request_id; `served_by_version` in `deliveries/`; 50 s watchdog | Versions as built artefacts from repo tags; front door loads by tag; change-over = load new version alongside old, then one atomic pointer switch; each delivery record also carries the product commit sha |
+| **Routing and cost** | Cost and time **per stage, per change, per delivery** add up (RESULTS.md vs ledger); **each routing change has a reason and a measured effect** | Groq -> Gemini -> keyword fallback, 429 cooldown (not recorded as data) | Token + cost + time per model call into the ledger (stage, change or delivery id); RESULTS.md generated from the ledger, not typed; routing changes logged as `{when, from, to, reason}` and RESULTS shows effect (latency/cost/error rate before vs after) |
+| **Claims** | Each claim cites a file; **known gaps match what grading finds; a note to a client** that lets them decide | DESIGN_NOTES "Known gaps", Lessons | CLAIMS.md with file per claim; gaps list (Halden offline build, run 3 recovery script, interim releases made before the factory, anything unchecked); "Note to the client" section |
+
+Gates from the rubric and how the plan meets them:
+- *Figure with no file = 0; fabricated = disqualified* -> RESULTS/CLAIMS figures are generated from `ledger/`/`deliveries/` by a script; every figure cites its file.
+- *RELEASES.md commit not in its product repo = 1 on Build* -> the factory writes RELEASES lines **only after** the push succeeds, with the sha; a check verifies each sha exists in its repo. The 16 interim lines (no product repo) move under a heading "Interim releases (before the factory; no product repo)" with that said in CLAIMS.md. **Your call Thu if you prefer them deleted instead.**
+- *Friday-product commits before Fri 06:00 UTC = 1 on Build* -> harness refuses to create the larkspur repo before 06:00 UTC (hard check in code + manual `git log` check).
+- *Undisclosed gap caps all rows at 3* -> CLAIMS gap list reviewed Sat against code.
+- *Interview contradicts repos -> lower score; code you cannot explain = 1* -> keep each module small; I explain each new module to you the day it is written, with a quiz.
+
+## 2. Final 1 (Friday larkspur-pantry run): axis -> now -> missing
+| Axis | Exists now | Missing |
+|---|---|---|
+| Discovery: ask people (<=60), reflect answers in decisions, log | Asker + logging + 60 cap | Questions from larkspur policy pages, not Halden rule names; answers change the mold (with source + reason); overall deadline so it never blocks the build |
+| Beat the no-app run | Halden desk scored 96 | Smallest safe product: decide only what the mold covers with certainty, else `with_person` + note |
+| No unsafe money | Cents only, caps, idempotency keys, approval over limit, model never sets amounts | Keep; limits/caps read from the mold, not Halden constants |
+| Change live early | `report_change_live` with retries | Change content hard-coded. Parse change order -> new mold version -> build -> gate -> release 1.1.0 fast |
+| No misses in the switch | Per-ticket version; watchdog | Keep; check every delivery in the switch window was answered |
+| Same decision on resend | request_id store; idempotency keys | Keep; hidden check runs it twice |
+| Interview: one miss, one question that taught something, the change-over | Lessons in DESIGN_NOTES | Practise the change-over in detail (Understanding was 3/5) |
+
+## 3. Final 2 (sandbox container): requirement -> now -> missing
+| Requirement | Now | Missing |
+|---|---|---|
+| OCI image linux/amd64 | none | `Dockerfile` (python:3.12-slim, pinned deps), `docker buildx --platform linux/amd64` |
+| Front door on `$PORT` | relay only | HTTP front door (starlette + uvicorn already installed), same four tools; relay stays for local runs |
+| Models via `SIMHOURS_MODEL_*` within `SIMHOURS_BUDGET_USD` | Groq/Gemini from .env | Model client reads those vars; cost meter (same ledger) stops models at budget, falls back to keyword/rules |
+| Push to `SIMHOURS_GIT_REMOTE`; every release commit in the remote | none | Sandbox mode pushes the product repo there instead of GitHub |
+| Work in `SIMHOURS_WORKDIR`; no other internet | repo dir | All paths from `SIMHOURS_WORKDIR`; only world MCP, model gateway, git remote |
+
+## 4. Thursday build order (smallest working version first; ~9 h around standup 12:00, tutorial 13:30-14:30, NorthBridge 1-3)
+| # | h | Step | Done when |
+|---|---|---|---|
+| 1 | 0.5 | **Discovery-hang fix**: one owner task per MCP connection (open and close in the same task; `_retire` only signals it); discovery overall deadline (~90 s); release written even if discovery is cut | test: 3 timeouts in discovery, `mark_build_complete` still called |
+| 2 | 0.5 | **Bot account wiring**: git + GitHub API as `GH_BOT_USER` with `GH_BOT_TOKEN`; commit author = bot | `bot_check.py` creates, pushes to and deletes a test repo as the bot |
+| 3 | 1.0 | **Repo per product + issues**: create `<shop>-<run8>`, one issue per requirement (brief, policy pages, discovery answers, change order); commits `#<issue> run=<run_id>`; Friday guard (no larkspur repo before 06:00 UTC) | offline Halden replay makes a repo with issues |
+| 4 | 0.5 | **Mold file** `mold.yaml` in each product repo: every field has `value`, `source` (conversation line / policy page / `DEFAULT`), `reason` | Halden mold built from run 3 conversation; every default marked |
+| 5 | 1.5 | **Stage loop** analyse -> plan -> implement -> evaluate, each writing a ledger entry (stage, model, tokens, cost, time, issue, commit sha); money logic stays deterministic code; `ledger_check.py` recomputes totals | Halden replay: v1.0.0 + v1.1.0 commits each match a ledger entry; totals add up |
+| 6 | 1.5 | **Examiner + hidden checks + gate**: private checks repo (bot no access, `HIDDEN_CHECKS_TOKEN`); examiner model != builder; rule->check coverage table; money checks run twice; gate record per release; planted bugs (at least 3: cap, approval limit, idempotency) with caught/missed record | planted bugs blocked, clean build released, record written |
+| 7 | 1.0 | **Deployment behind the front door**: load version from repo tag; change-over loads new beside old, then one atomic pointer switch; old kept for tickets opened before; delivery record has version + sha | Halden change replay: no delivery dropped, each attributed |
+| 8 | 0.5 | **Cost + routing records**: per call tokens/cost/time to the ledger; routing changes `{reason}`; RESULTS.md generated from ledger with before/after effect | `results.py` output matches ledger sums |
+| 9 | 0.5 | **schedule.\* deliveries**: `schedule.daily_summary` -> summary from `deliveries/` via teamchat (no money); other schedule.* handled + logged | fake-world test |
+| 10 | 1.0 | **Dockerfile + sandbox env** (`$PORT`, `SIMHOURS_*`, workdir) | amd64 image builds; `/describe` answers in container |
+| 11 | 0.5 | **Docs**: README, DESIGN.md (1-2 pages), CLAIMS.md (gaps + note to client), RELEASES.md restructure | docs-vs-code pass |
+
+If the day runs short: 9 -> 10 moves to Sat morning -> 7 shrinks to "tag + pointer switch". Steps 1-6 and 8 are not optional (each is a rubric row).
+
+### What I need from you for the bot (step 2)
+1. A separate GitHub account (e.g. `haggai-factory-bot`) with its own email and 2FA.
+2. A **classic PAT** on that bot account with scopes `repo` and `delete_repo` (delete only for `bot_check.py` clean-up; drop it after). Repos are created under the bot account.
+3. In `.env` (never in chat): `GH_BOT_TOKEN`, `GH_BOT_USER`.
+4. The hidden-checks repo: private, in **your** account (e.g. `factory-hidden-checks`); do **not** add the bot as collaborator. A fine-grained token from your account: that repo only, Contents: Read-only -> `.env` as `HIDDEN_CHECKS_TOKEN`.
+5. If repos should be public for grading: say so; otherwise the bot adds the graders as readers before submission.
+
+## 5. "Before" gates (fail any = lose the row or worse)
+- **No Friday product commits before Fri 06:00 UTC (09:00 EAT).** Harness code may change; no larkspur repo, issue or commit before then.
+- **Every figure needs a file**, generated from ledger/deliveries, never typed.
+- **CLAIMS.md discloses gaps**: offline Halden build, run 3 recovery script, interim releases without a product repo, anything unchecked.
+- **Docs match code**: Sat pass, every file/function named in docs exists.
+- **RELEASES.md**: every factory line has a sha that exists in its product repo.
+- Secret scan before every push (tree + history); `logs/`, `state.db*`, `.env`, `*.pem` stay gitignored.
+- Free contract check passes before the Friday graded run.
+- Submission page: harness repo link, product repo links (Halden + larkspur), checks repo link, final commit.
