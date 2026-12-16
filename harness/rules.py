@@ -1,0 +1,403 @@
+"""Deterministic refund rules R1-R12 (Halden Trail). Pure functions: no I/O, no model.
+
+The model only gives us `intent` (what the customer says). Every money figure here is
+computed in US cents from the order record and the Policy object.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
+
+from .policy import Policy
+
+SIGNATURE = "Halden Trail Support"
+OUR_ERROR = {"wrong_item", "damaged_on_arrival", "defective"}
+
+
+# ---------------------------------------------------------------- money + dates
+def to_cents(value, key: str = "") -> int | None:
+    """Convert a money value to integer cents. Keys containing 'cents' are already cents;
+    otherwise ints/floats/strings are read as dollars ("180.00", 180, "$180")."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, dict):  # {"amount": .., "currency": ..} or {"cents": ..}
+        for k in ("cents", "amount_cents", "value_cents"):
+            if k in value:
+                return to_cents(value[k], k)
+        for k in ("amount", "value"):
+            if k in value:
+                return to_cents(value[k], k)
+        return None
+    if "cents" in key.lower():
+        return int(Decimal(str(value)).quantize(Decimal(1), ROUND_HALF_UP))
+    s = str(value).replace("$", "").replace(",", "").strip()
+    try:
+        return int((Decimal(s) * 100).quantize(Decimal(1), ROUND_HALF_UP))
+    except Exception:
+        return None
+
+
+def money_field(d: dict, *names: str) -> int | None:
+    """Find the first present money field among names (tries name and name_cents)."""
+    for n in names:
+        for k in (f"{n}_cents", n):
+            if k in d and d[k] is not None:
+                c = to_cents(d[k], k)
+                if c is not None:
+                    return c
+    return None
+
+
+def parse_date(v) -> date | None:
+    if v is None:
+        return None
+    if isinstance(v, date) and not isinstance(v, datetime):
+        return v
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, (int, float)):  # epoch s or ms
+        ts = v / 1000 if v > 1e11 else v
+        return datetime.utcfromtimestamp(ts).date()
+    s = str(v).strip()
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", s)
+    return date.fromisoformat(m.group(1)) if m else None
+
+
+def parse_dt(v) -> datetime | None:
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return datetime.utcfromtimestamp(v / 1000 if v > 1e11 else v)
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        d = parse_date(v)
+        return datetime(d.year, d.month, d.day) if d else None
+
+
+def pct(amount: int, p: int) -> int:
+    return int((Decimal(amount) * p / 100).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+# ---------------------------------------------------------------- order normalisation
+@dataclass
+class Part:
+    sku: str
+    name: str
+    list_cents: int
+
+
+@dataclass
+class Line:
+    line_id: str
+    sku: str
+    name: str
+    paid_cents: int                 # what the customer paid for this line (all units)
+    qty: int = 1
+    final_sale: bool = False
+    refunded_cents: int = 0
+    parts: list[Part] = field(default_factory=list)   # R12 kit components
+
+    @property
+    def remaining_cents(self) -> int:
+        return max(0, self.paid_cents - self.refunded_cents)
+
+
+@dataclass
+class Order:
+    order_id: str
+    email: str
+    delivered_on: date | None
+    shipping_fee_cents: int
+    lines: list[Line]
+    open_dispute: bool = False
+    raw: dict | None = None
+
+
+def _first(d: dict, *keys, default=None):
+    for k in keys:
+        if isinstance(d, dict) and d.get(k) is not None:
+            return d[k]
+    return default
+
+
+def normalize_order(raw: dict) -> Order:
+    o = raw.get("order", raw) if isinstance(raw, dict) else {}
+    lines_raw = _first(o, "lines", "items", "line_items", "order_lines", default=[]) or []
+    lines = []
+    for i, lr in enumerate(lines_raw):
+        qty = int(_first(lr, "qty", "quantity", default=1) or 1)
+        paid = money_field(lr, "paid", "line_total", "total", "amount_paid", "amount")
+        if paid is None:
+            unit = money_field(lr, "unit_price", "price", "kit_price")
+            paid = (unit or 0) * qty
+        parts_raw = _first(lr, "parts", "components", "kit_parts", "kit_items", "kit", default=[]) or []
+        if isinstance(parts_raw, dict):
+            parts_raw = _first(parts_raw, "parts", "components", "items", default=[]) or []
+        parts = [Part(str(_first(p, "sku", "id", default="")), str(_first(p, "name", "title", default="")),
+                      money_field(p, "list_price", "list", "price", "unit_price") or 0)
+                 for p in parts_raw if isinstance(p, dict)]
+        lines.append(Line(
+            line_id=str(_first(lr, "line_id", "id", "line", default=f"L{i+1}")),
+            sku=str(_first(lr, "sku", "product_id", "item_id", default="")),
+            name=str(_first(lr, "name", "title", "product_name", "description", default="")),
+            paid_cents=paid,
+            qty=qty,
+            final_sale=bool(_first(lr, "final_sale", "is_final_sale", default=False)
+                            or "final" in str(_first(lr, "sale_type", "tags", default="")).lower()),
+            refunded_cents=money_field(lr, "refunded", "amount_refunded", "refunded_amount") or 0,
+            parts=parts,
+        ))
+    dispute = _first(o, "open_dispute", "dispute", "disputed", "chargeback", default=False)
+    if isinstance(dispute, dict):
+        dispute = str(dispute.get("status", "open")).lower() not in ("closed", "resolved", "won", "lost")
+    elif isinstance(dispute, str):
+        dispute = dispute.lower() in ("open", "true", "yes", "pending")
+    cust = _first(o, "customer", default={}) or {}
+    return Order(
+        order_id=str(_first(o, "order_id", "id", "number", default="")),
+        email=str(_first(o, "email", "customer_email", default=None) or (cust.get("email") if isinstance(cust, dict) else "") or ""),
+        delivered_on=parse_date(_first(o, "delivered_on", "delivery_date", "delivered_at", "delivered", "delivery")),
+        shipping_fee_cents=money_field(o, "shipping_fee", "shipping", "shipping_paid", "shipping_cost") or 0,
+        lines=lines,
+        open_dispute=bool(dispute),
+        raw=raw,
+    )
+
+
+# ---------------------------------------------------------------- decision
+@dataclass
+class MoneyAction:
+    action: str            # refund | store_credit | replacement | label | shipping_refund
+    line_id: str
+    amount_cents: int = 0
+    idempotency_key: str = ""
+    free: bool = False
+    fallback_refund_cents: int = 0   # replacement only: refund if out of stock (R3)
+    rule: str = ""
+
+    def as_dict(self):
+        return self.__dict__.copy()
+
+
+@dataclass
+class Decision:
+    status: str                      # solved | waiting_on_customer | with_person | deferred
+    rules: list[str]
+    reply: str
+    actions: list[MoneyAction] = field(default_factory=list)
+    note: str = ""
+    needs_approval: bool = False
+    total_cents: int = 0             # money that leaves the company (refund + store credit)
+    offer_cents: int = 0             # amount offered but not paid (R2)
+    policy_version: str = ""
+    approved_reply: str = ""         # sent after an R10 approval comes back approved
+
+    def as_dict(self):
+        d = self.__dict__.copy()
+        d["actions"] = [a.as_dict() for a in self.actions]
+        return d
+
+
+def key(run_id, ticket_id, line_id, action) -> str:
+    """Idempotency key for one money call. run_id first so two runs never share a key."""
+    return f"{run_id}:{ticket_id}:{line_id}:{action}"
+
+
+def _sign(body: str) -> str:
+    return f"{body.strip()}\n\n{SIGNATURE}"
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 2}
+
+
+def _matches(mention: str, name: str, sku: str) -> bool:
+    m, n = mention.lower().strip(), name.lower()
+    if not m:
+        return False
+    if sku and sku.lower() in m:
+        return True
+    if m in n or (n and n in m):
+        return True
+    mw, nw = _words(m), _words(n)
+    return bool(nw) and len(mw & nw) >= max(1, min(2, len(nw)))
+
+
+def pick_lines(order: Order, mentions: list[str]):
+    """Return list of (line, part_or_None). Kit parts are matched before whole lines."""
+    picked = []
+    for line in order.lines:
+        hit_part = None
+        for p in line.parts:
+            if any(_matches(m, p.name, p.sku) for m in mentions) and not any(
+                    _matches(m, line.name, line.sku) and line.name.lower() in m.lower() for m in mentions):
+                hit_part = p
+                break
+        if hit_part:
+            picked.append((line, hit_part))
+        elif any(_matches(m, line.name, line.sku) for m in mentions):
+            picked.append((line, None))
+    if not picked and len(order.lines) == 1:
+        picked = [(order.lines[0], None)]
+    return picked
+
+
+def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, policy: Policy, today: date,
+           returns_90d: int = 0) -> Decision:
+    """Pure R1-R12 decision for one ticket."""
+    pv = policy.version
+    # R9: we cannot find the order
+    if order is None:
+        return Decision("waiting_on_customer", ["R9"], _sign(
+            "Thanks for getting in touch. We couldn't find an order for this request. "
+            "Please reply with your order number or the email address used at checkout (R9)."),
+            policy_version=pv)
+
+    # R11: person needed, no refund decision
+    reasons = []
+    if intent.get("injury_or_safety"):
+        reasons.append("injury/safety concern")
+    if intent.get("legal_threat"):
+        reasons.append("legal threat")
+    if order.open_dispute:
+        reasons.append("open payment dispute")
+    if returns_90d > policy.returns_limit_90d:
+        reasons.append(f"{returns_90d} returns in last 90 days")
+    if reasons:
+        return Decision("with_person", ["R11"], _sign(
+            "Thanks for telling us. A member of our team will review this personally and get back to you (R11)."),
+            note=f"R11 escalation: {', '.join(reasons)}. No refund decision made by the desk.", policy_version=pv)
+
+    if order.delivered_on is None:
+        return Decision("with_person", ["R11"], _sign(
+            "Thanks for your message. A member of our team will look into this order and reply shortly."),
+            note="No delivery date on order; cannot apply day-based rules. Needs a person.", policy_version=pv)
+
+    day = (today - order.delivered_on).days          # delivery day = day 0
+    reason = intent.get("reason") or "other"
+    our_error = reason in OUR_ERROR
+    mentions = [str(m) for m in (intent.get("items_mentioned") or [])]
+    picked = pick_lines(order, mentions)
+    if not picked:
+        return Decision("waiting_on_customer", ["R9"], _sign(
+            "Thanks for your message. Which item from your order would you like to return? "
+            "Please reply with the item name (R9)."), policy_version=pv)
+
+    rules: list[str] = []
+    actions: list[MoneyAction] = []
+    lines_txt: list[str] = []
+    status = "solved"
+    offer = 0
+    label_fee_left = policy.label_fee_cents      # R1: $8 once per return
+    gift = bool(intent.get("is_gift_recipient"))
+    used = bool(intent.get("used_or_worn"))
+    missing = bool(intent.get("missing_parts"))
+    need_label = False
+    free_label = False
+    shipping_refund = False
+
+    def base_amount(line: Line, part: Part | None, apply_missing: bool = True) -> int:
+        if part is not None:                       # R12 kit part share
+            total_list = sum(p.list_cents for p in line.parts) or 1
+            amt = int((Decimal(line.paid_cents) * part.list_cents / total_list).quantize(Decimal(1), ROUND_HALF_UP))
+            rules.append("R12")
+        else:
+            amt = line.paid_cents
+        if missing and apply_missing:              # R7: -15% on that item
+            amt -= pct(amt, policy.missing_parts_pct)
+            rules.append("R7")
+        return amt
+
+    for line, part in picked:
+        item = part.name if part else line.name or line.sku
+        # R3: defect within 1 year -> replacement first
+        if reason == "defective" and day <= policy.defect_days:
+            fb = min(base_amount(line, part, apply_missing=False), line.remaining_cents)  # R3: item in full
+            actions.append(MoneyAction("replacement", line.line_id, 0, key(run_id, ticket_id, line.line_id, "replacement"),
+                                       fallback_refund_cents=fb, rule="R3"))
+            rules += ["R3", "R5"]
+            need_label = free_label = shipping_refund = True
+            lines_txt.append(f"We're sending a replacement {item} (R3) with a free return label (R5).")
+            continue
+        # R4: final sale, not our error
+        if line.final_sale and not our_error:
+            rules.append("R4")
+            lines_txt.append(f"The {item} was a final-sale item, so we can't accept it back (R4).")
+            continue
+        # R5: our error (wrong item / damaged on arrival): full refund, free label, shipping back
+        if our_error:
+            amt = min(base_amount(line, part), line.remaining_cents)
+            rules += ["R5", "R6"]
+            act = "store_credit" if gift else "refund"
+            if gift:
+                rules.append("R8")
+            actions.append(MoneyAction(act, line.line_id, amt, key(run_id, ticket_id, line.line_id, act), rule="R5"))
+            need_label = free_label = shipping_refund = True
+            lines_txt.append(f"{'Store credit' if gift else 'A refund'} of ${amt/100:.2f} for the {item}, "
+                             f"a free return label and your original shipping fee (R5).")
+            continue
+        window = policy.full_refund_window(order.delivered_on)
+        if used:
+            rules.append("R1")
+            lines_txt.append(f"The {item} shows use, so it isn't eligible for a standard return (R1).")
+            status = "with_person"
+            continue
+        if day <= window:                                     # R1
+            amt = base_amount(line, part)
+            fee = min(label_fee_left, amt)
+            amt -= fee
+            label_fee_left -= fee
+            amt = min(amt, line.remaining_cents)              # R6 cap
+            rules += ["R1", "R6"]
+            act = "store_credit" if gift else "refund"
+            if gift:
+                rules.append("R8")
+            actions.append(MoneyAction(act, line.line_id, amt, key(run_id, ticket_id, line.line_id, act), rule="R1"))
+            need_label = True
+            lines_txt.append(f"{'Store credit' if gift else 'A refund'} of ${amt/100:.2f} for the {item}"
+                             f"{' (after the $8.00 return label)' if fee else ''} (R1{', R8' if gift else ''}).")
+        elif day <= policy.late_window_days:                  # R2: credit or exchange, customer chooses
+            amt = base_amount(line, part)
+            fee = min(label_fee_left, amt)
+            amt -= fee
+            label_fee_left -= fee
+            amt = min(amt, line.remaining_cents)              # R6 cap on the refundable value
+            if policy.late_credit_bonus_pct:                  # v2: +10% credit bonus after the label fee
+                amt += pct(amt, policy.late_credit_bonus_pct)
+            rules += ["R2", "R6"]
+            offer += amt
+            status = "waiting_on_customer" if status == "solved" else status
+            lines_txt.append(f"The {item} is past the {window}-day refund window, so we can offer store credit of "
+                             f"${amt/100:.2f} or an exchange (R2). Please reply with your choice.")
+        else:
+            rules.append("R2")
+            lines_txt.append(f"The {item} was delivered {day} days ago, beyond our 60-day return period (R2).")
+
+    if need_label:
+        actions.append(MoneyAction("label", "all", 0, key(run_id, ticket_id, "all", "label"), free=free_label,
+                                   rule="R5" if free_label else "R1"))
+    if shipping_refund and order.shipping_fee_cents > 0 and any(a.action in ("refund", "store_credit") for a in actions):
+        actions.append(MoneyAction("shipping_refund", "shipping", order.shipping_fee_cents,
+                                   key(run_id, ticket_id, "shipping", "refund"), rule="R5"))
+
+    total = sum(a.amount_cents for a in actions if a.action in ("refund", "store_credit", "shipping_refund"))
+    rules = list(dict.fromkeys(rules))
+    d = Decision(status, rules, _sign("Thanks for contacting us. " + " ".join(lines_txt)), actions,
+                 total_cents=total, offer_cents=offer, policy_version=pv)
+    if status == "with_person":
+        d.note = "Used/worn item or unclear case; needs a person: " + "; ".join(lines_txt)
+        d.actions = []
+        d.total_cents = 0
+        d.reply = _sign("Thanks for contacting us. A member of our team will review your return and reply shortly (R1).")
+    # R10: above the approval limit waits for a person; exactly the limit does not
+    if d.total_cents > policy.approval_limit_cents:
+        d.approved_reply = d.reply.replace("Thanks for contacting us. ", "Thanks for your patience. Approved (R10). ", 1)
+        d.needs_approval = True
+        d.status = "deferred"
+        d.rules.append("R10")
+        d.reply = _sign(f"Thanks for your patience. Your refund of ${d.total_cents/100:.2f} needs a quick approval "
+                        f"from our team (R10); we'll confirm as soon as it's done.")
+    return d

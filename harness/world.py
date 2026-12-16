@@ -1,0 +1,232 @@
+"""World client: calls the scenario's MCP tools with the right token, adapting to its schemas.
+
+* Logical names ("refund") are resolved to the world's real tool names from tools/list.
+* Our canonical argument names are mapped onto the schema's property names; mismatches are logged loudly.
+* 503 / unavailable answers are retried after 1, 2, 4, 8 s (same idempotency key, so safe).
+"""
+from __future__ import annotations
+
+import asyncio, json, logging, time
+
+from .mcpconn import MCPConn, ToolError
+from .redact import add_secret, jsonl, redact
+from . import config
+
+log = logging.getLogger("world")
+
+CANDIDATES = {
+    "view": ["view", "world_view", "brief"],
+    "ask_person": ["ask_person", "ask"],
+    "practice_reset": ["practice_reset"],
+    "mark_build_complete": ["mark_build_complete"],
+    "report_change_live": ["report_change_live"],
+    "policy_list": ["policy_list", "policies_list"],
+    "policy_read": ["policy_read", "policy_get"],
+    "get_ticket": ["helpdesk_get_ticket", "helpdesk_ticket_get"],
+    "reply": ["helpdesk_reply", "helpdesk_send_reply", "helpdesk_add_reply", "helpdesk_respond", "helpdesk_public_reply"],
+    "set_status": ["helpdesk_set_status", "helpdesk_update_status", "helpdesk_status", "helpdesk_update_ticket"],
+    "note": ["helpdesk_note", "helpdesk_add_note", "helpdesk_internal_note"],
+    "customer_returns": ["helpdesk_customer_returns", "payments_customer_returns"],
+    "find_orders": ["payments_find_orders", "payments_search_orders"],
+    "get_order": ["payments_get_order", "payments_order", "payments_order_get"],
+    "refund": ["payments_refund", "payments_issue_refund", "payments_create_refund"],
+    "store_credit": ["payments_store_credit", "payments_issue_store_credit", "payments_credit"],
+    "replacement": ["payments_replacement", "payments_create_replacement", "payments_send_replacement"],
+    "label": ["payments_label", "payments_create_label", "payments_return_label"],
+    "request_approval": ["teamchat_request_approval"],
+}
+FUZZY = {"reply": ["reply"], "set_status": ["status"], "note": ["note"], "refund": ["refund"],
+         "store_credit": ["credit"], "replacement": ["replace"], "label": ["label"], "get_order": ["get_order", "order"]}
+ALIASES = {
+    "ticket_id": ["ticket_id", "ticket", "id"],
+    "order_id": ["order_id", "order", "order_number", "id"],
+    "product_id": ["product_id"],
+    "email": ["email", "customer_email", "customer"],
+    "text": ["text", "body", "message", "reply", "content", "note"],
+    "status": ["status", "state"],
+    "amount_cents": ["amount_cents", "amount", "cents", "value"],
+    "idempotency_key": ["idempotency_key", "idempotencyKey", "key", "request_id"],
+    "line_id": ["line_id", "line", "item_id", "line_item_id"],
+    "sku": ["sku", "item"],
+    "reason": ["reason", "memo", "description"],
+    "free": ["free", "prepaid", "waive_fee", "free_label"],
+    "channel": ["channel"],
+    "summary": ["summary", "text", "message", "description"],
+    "subject": ["subject", "title"],
+    "person": ["person", "name", "to", "who", "person_id"],
+    "question": ["question", "text", "message"],
+    "release": ["release"],
+    "version": ["version"],
+    "policy_id": ["policy_id", "id", "name"],
+}
+RETRY_DELAYS = [1, 2, 4, 8]
+# Exact ticket-status mapping table (our status -> help desk status). No fuzzy matching.
+STATUS_MAP = {"waiting_on_customer": "waiting_on_customer", "with_person": "with_person", "solved": "solved"}
+
+
+def find_key(obj, name):
+    """Find the first value for key `name` anywhere in a nested dict/list."""
+    if isinstance(obj, dict):
+        if obj.get(name):
+            return obj[name]
+        for v in obj.values():
+            r = find_key(v, name)
+            if r:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = find_key(v, name)
+            if r:
+                return r
+    return None
+
+
+class World:
+    """One scenario world (mcp_url) with a factory token and maybe an app token."""
+
+    def __init__(self, mcp_url: str, factory_token: str, app_token: str | None = None, run_id: str = "?"):
+        self.url, self.factory_token, self.app_token, self.run_id = mcp_url, factory_token, app_token, run_id
+        add_secret(factory_token or "")
+        add_secret(app_token or "")
+        self.conns: dict[str, MCPConn] = {}
+        self.tools: dict[str, dict[str, dict]] = {}     # token-kind -> tool name -> schema
+        self.locks: dict[str, asyncio.Lock] = {}
+        self.calls_log = config.LOGS / f"world_{run_id}.jsonl"
+        self.retry_delays: list[int] | None = None   # None = module default (1, 2, 4, 8 s)
+
+    @property
+    def real(self) -> bool:
+        return isinstance(self.url, str) and self.url.startswith("https://")
+
+    def _token(self, kind):
+        return self.app_token if kind == "app" and self.app_token else self.factory_token
+
+    async def _conn(self, kind) -> MCPConn:
+        lock = self.locks.setdefault(kind, asyncio.Lock())
+        async with lock:
+            c = self.conns.get(kind)
+            if c is None or c.session is None:
+                c = await MCPConn(self.url, self._token(kind), f"world-{kind}").open()
+                self.conns[kind] = c
+                if kind not in self.tools:
+                    self.tools[kind] = {t["name"]: t for t in await c.list_tools()}
+            return c
+
+    async def list_all_tools(self) -> dict:
+        out = {}
+        for kind in ("factory", "app"):
+            if kind == "app" and not self.app_token:
+                continue
+            try:
+                await self._conn(kind)
+                out[kind] = list(self.tools[kind].values())
+            except Exception as e:  # noqa: BLE001
+                out[kind] = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+        return out
+
+    async def _raw_call(self, kind, tool, args, timeout):
+        c = await self._conn(kind)
+        return await c.call(tool, args, timeout=timeout)
+
+    async def close(self):
+        for c in self.conns.values():
+            await c.close()
+        self.conns.clear()
+
+    def resolve(self, kind: str, logical: str) -> str | None:
+        names = self.tools.get(kind, {})
+        for n in CANDIDATES.get(logical, [logical]):
+            if n in names:
+                return n
+        for frag in FUZZY.get(logical, []):
+            hits = [n for n in names if frag in n and not n.startswith(("teamchat", "policy", "practice"))]
+            if hits:
+                log.error("TOOL NAME GUESS: %s -> %s (fuzzy)", logical, hits[0])
+                return hits[0]
+        return None
+
+    def adapt(self, tool: str, schema: dict, args: dict) -> dict:
+        props = (schema or {}).get("properties") or {}
+        if not props:
+            return args
+        out = {}
+        for k, v in args.items():
+            if v is None:
+                continue
+            target = k if k in props else next((a for a in ALIASES.get(k, []) if a in props and a not in out), None)
+            if target is None:
+                log.warning("ARG DROPPED: %s.%s not in schema %s", tool, k, sorted(props))
+                continue
+            if k == "amount_cents":
+                # Halden Trail amounts are US cents (integers), per the Sim Hours Factory guide.
+                # We ALWAYS send cents unchanged; a dollars-looking schema is only reported.
+                p = props[target]
+                desc = (p.get("description") or "").lower()
+                if p.get("type") == "number" or "dollar" in desc or ("cent" not in target.lower() and "cent" not in desc):
+                    log.error("AMOUNT SCHEMA LOOKS LIKE DOLLARS: %s.%s (type=%s) - sending cents %r UNCHANGED",
+                              tool, target, p.get("type"), v)
+            if k == "status":
+                v = STATUS_MAP.get(v, v)   # exact mapping table, never a guess
+            enum = props[target].get("enum")
+            if enum and isinstance(v, str) and v not in enum:
+                log.error("ENUM MISMATCH: %s.%s=%r not in schema enum %s - sending exact value unchanged",
+                          tool, target, v, enum)
+            if target != k:
+                log.info("arg rename %s.%s -> %s", tool, k, target)
+            out[target] = v
+        missing = [r for r in (schema.get("required") or []) if r not in out]
+        if missing:
+            log.error("SCHEMA MISMATCH: %s missing required %s (have %s)", tool, missing, sorted(out))
+        return out
+
+    async def call(self, logical: str, args: dict, *, kind: str = "app", timeout: float = 30) -> dict:
+        """Call a logical tool. kind: 'app' (live services) or 'factory'."""
+        if not self.real:
+            raise RuntimeError("synthetic world: no calls")
+        await self._conn(kind)
+        tool = self.resolve(kind, logical)
+        if tool is None and kind == "app":
+            await self._conn("factory")
+            if self.resolve("factory", logical):
+                kind, tool = "factory", self.resolve("factory", logical)
+        if tool is None:
+            raise ToolError(logical, {"error": "tool_not_found", "available": sorted(self.tools.get(kind, {}))})
+        sent = self.adapt(tool, self.tools[kind][tool].get("inputSchema", {}), args)
+        last = None
+        delays = self.retry_delays if self.retry_delays is not None else RETRY_DELAYS
+        for attempt, delay in enumerate([0] + delays):
+            if delay:
+                await asyncio.sleep(delay)
+            t0 = time.time()
+            try:
+                res = await self._raw_call(kind, tool, sent, timeout)
+                jsonl(self.calls_log, {"t": t0, "tool": tool, "kind": kind, "args": sent, "ok": True, "result": res,
+                                       "attempt": attempt})
+                return res
+            except ToolError as e:
+                jsonl(self.calls_log, {"t": t0, "tool": tool, "kind": kind, "args": sent, "ok": False,
+                                       "error": redact(e.payload), "attempt": attempt})
+                if not e.is_unavailable():
+                    raise
+                last = e
+            except Exception as e:  # noqa: BLE001  transport error: reconnect and retry
+                jsonl(self.calls_log, {"t": t0, "tool": tool, "kind": kind, "args": sent, "ok": False,
+                                       "error": f"{type(e).__name__}: {str(e)[:300]}", "attempt": attempt})
+                last = e
+                old = self.conns.pop(kind, None)
+                if old:
+                    await old.close()
+        raise last if last else RuntimeError("retries exhausted")
+
+
+def world_from(world_obj: dict | None, run_id: str = "?", extra: dict | None = None) -> World:
+    w = world_obj or {}
+    url = w.get("mcp_url") or find_key(w, "mcp_url") or ""
+    ft = w.get("factory_token") or find_key(w, "factory_token") or ""
+    at = w.get("app_token") or find_key(w, "app_token") or (find_key(extra, "app_token") if extra else None)
+    return World(url, ft, at, run_id)
+
+
+def dump_schemas(path, tools: dict):
+    with open(path, "w") as f:
+        json.dump(redact(tools), f, indent=1)
