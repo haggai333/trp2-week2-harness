@@ -9,7 +9,7 @@ HALDEN_ENUM = ["open", "waiting_on_customer", "with_person", "solved"]  # Halden
 
 def with_enum(monkeypatch, enum):
     tools = {k: dict(v) for k, v in FAKE_TOOLS.items()}
-    tools["helpdesk_set_ticket_status"] = {"inputSchema": {"type": "object", "required": [], "properties": {
+    tools["helpdesk_set_status"] = {"inputSchema": {"type": "object", "required": [], "properties": {
         "ticket_id": {"type": "string"}, "idempotency_key": {"type": "string"},
         "status": {"type": "string", "enum": enum}}}}
     monkeypatch.setattr(selfcheck, "FAKE_TOOLS", tools)

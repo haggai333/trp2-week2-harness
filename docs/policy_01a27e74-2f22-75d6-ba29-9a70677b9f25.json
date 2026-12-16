@@ -1,0 +1,17 @@
+{
+ "list": {
+  "pages": [
+   {
+    "id": "returns",
+    "title": "Returns policy (version 1)",
+    "updated": "2026-11-01"
+   }
+  ],
+  "_envelope": {
+   "status": "ok",
+   "replayed": false,
+   "tool": "policy_list"
+  }
+ },
+ "read": []
+}

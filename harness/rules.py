@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from zoneinfo import ZoneInfo
+
+SHOP_TZ = ZoneInfo("America/New_York")     # Halden Trail runs on US Eastern
 
 from .policy import Policy
 
@@ -66,16 +69,35 @@ def parse_date(v) -> date | None:
     return date.fromisoformat(m.group(1)) if m else None
 
 
-def parse_dt(v) -> datetime | None:
-    if v is None:
+def parse_aware(v) -> datetime | None:
+    """Parse a timestamp keeping its offset; naive values are taken as UTC."""
+    if v is None or v == "":
         return None
-    if isinstance(v, (int, float)):
-        return datetime.utcfromtimestamp(v / 1000 if v > 1e11 else v)
-    try:
-        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).replace(tzinfo=None)
-    except ValueError:
-        d = parse_date(v)
-        return datetime(d.year, d.month, d.day) if d else None
+    if isinstance(v, datetime):
+        dt = v
+    elif isinstance(v, (int, float)):
+        return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, tz=timezone.utc)
+    else:
+        try:
+            dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        except ValueError:
+            d = parse_date(v)
+            if not d:
+                return None
+            dt = datetime(d.year, d.month, d.day)
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def parse_dt(v) -> datetime | None:
+    """Timestamp as NAIVE UTC (offset applied, not dropped: 16:00-05:00 -> 21:00)."""
+    dt = parse_aware(v)
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt else None
+
+
+def shop_date(v) -> date | None:
+    """Calendar date in the shop's time zone (US Eastern) - used for the day count."""
+    dt = parse_aware(v)
+    return dt.astimezone(SHOP_TZ).date() if dt else None
 
 
 def pct(amount: int, p: int) -> int:
@@ -143,7 +165,7 @@ def _flag(v) -> bool:
 
 def _is_shipping(lr: dict) -> bool:
     tag = " ".join(str(lr.get(k) or "") for k in ("kind", "type", "line_type", "sku", "name")).lower()
-    return "shipping" in tag or lr.get("is_shipping") is True
+    return "shipping" in tag or lr.get("is_shipping") is True or str(lr.get("line_id")) == "SHIP"
 
 
 def normalize_order(raw: dict) -> Order:
@@ -151,6 +173,8 @@ def normalize_order(raw: dict) -> Order:
     credited, remaining; one SHIPPING line; order-level gift and open-dispute flags. All ints are cents."""
     o = raw.get("order", raw) if isinstance(raw, dict) else {}
     lines_raw = _first(o, "lines", "items", "line_items", "order_lines", default=[]) or []
+    if isinstance(lines_raw, dict):          # Halden: {"L1": {...}, "SHIP": {...}} keyed by line_id
+        lines_raw = [dict(v, line_id=v.get("line_id") or k) for k, v in lines_raw.items() if isinstance(v, dict)]
     lines, ship_id, ship_paid, ship_rem = [], "", None, None
     for i, lr in enumerate(lines_raw):
         if not isinstance(lr, dict):
@@ -168,7 +192,7 @@ def normalize_order(raw: dict) -> Order:
         parts_raw = _first(lr, "kit_parts", "parts", "components", "kit_items", "kit", default=[]) or []
         if isinstance(parts_raw, dict):
             parts_raw = _first(parts_raw, "parts", "components", "items", default=[]) or []
-        parts = [Part(str(_first(p, "sku", "id", default="")), str(_first(p, "name", "title", default="")),
+        parts = [Part(str(_first(p, "part_id", "sku", "id", default="")), str(_first(p, "name", "title", default="")),
                       money_field(p, "list_price", "list", "price", "unit_price") or 0)
                  for p in parts_raw if isinstance(p, dict)]
         lines.append(Line(
@@ -232,6 +256,7 @@ class Decision:
     offer_cents: int = 0             # amount offered but not paid (R2)
     policy_version: str = ""
     approved_reply: str = ""         # sent after an R10 approval comes back approved
+    approval_cents: int = 0          # R10: sum of the single refunds/credits above the limit
 
     def as_dict(self):
         d = self.__dict__.copy()
@@ -264,19 +289,22 @@ def _matches(mention: str, name: str, sku: str) -> bool:
     return bool(nw) and len(mw & nw) >= max(1, min(2, len(nw)))
 
 
+def _part_hit(m: str, p: Part) -> bool:
+    ml = m.lower()
+    words = _words(ml)
+    return (bool(p.sku) and p.sku.lower() in words) or (bool(p.name) and p.name.lower() in words) or \
+        (bool(p.name) and re.search(r"\b" + re.escape(p.name.lower()) + r"\b", ml) is not None)
+
+
 def pick_lines(order: Order, mentions: list[str]):
-    """Return list of (line, part_or_None). Kit parts are matched before whole lines."""
+    """Return list of (line, parts or None). R12: a mentioned kit PART wins over the kit line itself
+    ("the pan from the cook kit" -> the pan). All parts mentioned -> the whole line."""
     picked = []
     for line in order.lines:
-        hit_part = None
-        for p in line.parts:
-            if any(_matches(m, p.name, p.sku) for m in mentions) and not any(
-                    _matches(m, line.name, line.sku) and line.name.lower() in m.lower() for m in mentions):
-                hit_part = p
-                break
-        if hit_part:
-            picked.append((line, hit_part))
-        elif any(_matches(m, line.name, line.sku) for m in mentions):
+        hit = [p for p in line.parts if any(_part_hit(m, p) for m in mentions)]
+        if hit and len(hit) < len(line.parts):
+            picked.append((line, hit))
+        elif hit or any(_matches(m, line.name, line.sku) for m in mentions):
             picked.append((line, None))
     if not picked and len(order.lines) == 1:
         picked = [(order.lines[0], None)]
@@ -337,10 +365,11 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
     free_label = False
     shipping_refund = False
 
-    def base_amount(line: Line, part: Part | None, apply_missing: bool = True) -> int:
-        if part is not None:                       # R12 kit part share
+    def base_amount(line: Line, parts: list[Part] | None, apply_missing: bool = True) -> int:
+        if parts:                                  # R12 kit part share = kit price x part list / sum of kit list
             total_list = sum(p.list_cents for p in line.parts) or 1
-            amt = int((Decimal(line.paid_cents) * part.list_cents / total_list).quantize(Decimal(1), ROUND_HALF_UP))
+            amt = int((Decimal(line.paid_cents) * sum(p.list_cents for p in parts) / total_list)
+                      .quantize(Decimal(1), ROUND_HALF_UP))
             rules.append("R12")
         else:
             amt = line.paid_cents
@@ -350,9 +379,9 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
         return amt
 
     for line, part in picked:
-        item = part.name if part else line.name or line.sku
-        # R3: defect within 1 year -> replacement first
-        if reason == "defective" and day <= policy.defect_days:
+        item = " and ".join(p.name for p in part) if part else line.name or line.sku
+        # R3: defect (incl. damaged on arrival / part of a multi-unit item unusable) within 1 year -> replacement first
+        if reason in ("defective", "damaged_on_arrival") and day <= policy.defect_days:
             fb = min(base_amount(line, part, apply_missing=False), line.remaining_cents)  # R3: item in full
             actions.append(MoneyAction("replacement", line.line_id, 0, key(run_id, ticket_id, line.line_id, "replacement"),
                                        fallback_refund_cents=fb, rule="R3",
@@ -435,12 +464,16 @@ def decide(*, run_id: str, ticket_id: str, order: Order | None, intent: dict, po
         d.actions = []
         d.total_cents = 0
         d.reply = _sign("Thanks for contacting us. A member of our team will review your return and reply shortly (R1).")
-    # R10: above the approval limit waits for a person; exactly the limit does not
-    if d.total_cents > policy.approval_limit_cents:
+    # R10: ANY SINGLE refund or credit above the limit waits for approval; exactly the limit does not.
+    # The whole ticket's money then waits together (one approval for the over-limit amount).
+    over = [a for a in d.actions if a.action in ("refund", "store_credit", "shipping_refund")
+            and a.amount_cents > policy.approval_limit_cents]
+    if over:
+        d.approval_cents = sum(a.amount_cents for a in over)
         d.approved_reply = d.reply.replace("Thanks for contacting us. ", "Thanks for your patience. Approved (R10). ", 1)
         d.needs_approval = True
         d.status = "deferred"
         d.rules.append("R10")
-        d.reply = _sign(f"Thanks for your patience. Your refund of ${d.total_cents/100:.2f} needs a quick approval "
+        d.reply = _sign(f"Thanks for your patience. Your refund of ${d.approval_cents/100:.2f} needs a quick approval "
                         f"from our team (R10); we'll confirm as soon as it's done.")
     return d

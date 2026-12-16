@@ -14,8 +14,8 @@ from . import config
 
 log = logging.getLogger("world")
 
-# Exact Halden Trail names first (helpdesk@2.0.0 / payments@2.0.0 / teamchat@1.0.0, "Learn the world" preview),
-# then names seen in the contract-check world. tools/list at run time decides which exists.
+# Names seen in tools/list of Halden run 01a27e74 FIRST (helpdesk_set_status, payments_refund, payments_credit),
+# then the "Learn the world" preview names, then contract-check names. tools/list at run time decides.
 CANDIDATES = {
     "view": ["view"],
     "ask_person": ["ask_person"],
@@ -27,12 +27,12 @@ CANDIDATES = {
     "get_ticket": ["helpdesk_get_ticket"],
     "reply": ["helpdesk_reply"],
     "note": ["helpdesk_note"],
-    "set_status": ["helpdesk_set_ticket_status", "helpdesk_set_status"],
+    "set_status": ["helpdesk_set_status", "helpdesk_set_ticket_status"],
     "customer_returns": ["helpdesk_customer_returns"],
     "get_order": ["payments_get_order", "payments_get"],
     "find_orders": ["payments_find_orders"],
-    "refund": ["payments_refund_line", "payments_refund"],
-    "store_credit": ["payments_credit_line", "payments_issue_credit"],
+    "refund": ["payments_refund", "payments_refund_line"],
+    "store_credit": ["payments_credit", "payments_credit_line", "payments_issue_credit"],
     "replacement": ["payments_replacement"],
     "label": ["payments_label"],
     "exchange": ["payments_exchange"],          # R2 only OFFERS an exchange; never called by the desk
@@ -62,7 +62,8 @@ ALIASES = {
     "question": ["question"],
     "release": ["release"],
     "version": ["version"],
-    "policy_id": ["policy_id", "id", "name"],
+    "page_id": ["page_id"],
+    "policy_id": ["page_id", "policy_id"],
     "approval_id": ["approval_id"],
 }
 RETRY_DELAYS = [1, 2, 4, 8]

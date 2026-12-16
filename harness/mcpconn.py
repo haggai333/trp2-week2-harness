@@ -72,6 +72,13 @@ def parse_result(res, tool="?") -> dict:
         if payload.get("ok") is False:
             raise ToolError(tool, payload.get("error") or payload)
         data = payload.get("data")
+        # B2: a 503 arrives INSIDE an ok envelope: data.status "unavailable", response {"error": ..., "status": 503}
+        if isinstance(data, dict):
+            resp = data.get("response") if isinstance(data.get("response"), dict) else {}
+            st = str(data.get("status") or "ok").lower()
+            if st not in ("ok", "") or resp.get("status") in (429, 500, 502, 503, 504) or \
+                    (isinstance(resp.get("error"), str) and resp.get("status") not in (None, 200)):
+                raise ToolError(tool, {"envelope_status": st, **resp})
         if isinstance(data, dict) and isinstance(data.get("response"), dict):
             inner = dict(data["response"])
             inner.setdefault("_envelope", {k: v for k, v in data.items() if k != "response"})

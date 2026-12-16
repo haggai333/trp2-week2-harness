@@ -11,14 +11,15 @@ Sim Hours -> relay (`endpoint_inbox_next` long-poll, 3 pollers, one MCP session)
 * Idempotency: `key(run_id, ticket_id, line_id, action)` = `"{run_id}:{ticket_id}:{line_id}:{action}"`, checked in sqlite before every money call and passed to the tool. submit_order is deduped on (run_id, order_id). deliver is deduped on request_id (result stored before reply). approval.decided is deduped on webhook-id AND approval_id.
 
 ## Assumptions (write down, check against the debrief)
-1. **Policy switch time**: a ticket uses policy v2 if its `created_at` is at or after the change order's `virtual_now`; tickets created before keep v1. If a ticket has no `created_at`, the deliver's `virtual_now` is used. After the switch every deliver reports `served_by_version = 1.1.0` (the live release), even if the ticket was decided under v1 rules.
+1. **Policy switch time**: a ticket uses policy v2 if its `created_at` (offset APPLIED, e.g. 16:00-05:00 = 21:00Z) is at or after the change order's `virtual_now`; tickets opened before keep v1. If a ticket has no `created_at`, the deliver's `virtual_now` is used.
+1b. **Day count**: today = the ticket's opening date in US Eastern (America/New_York), so a resend gives the same decision; fallback = deliver virtual_now converted to Eastern. After the switch every deliver reports `served_by_version = 1.1.0` (the live release), even if the ticket was decided under v1 rules.
 2. **R2 (day 31-60)**: we OFFER store credit or exchange and set `waiting_on_customer`; no money moves until the customer chooses (no reply will come in the sim).
 3. **v2 late credit**: credit = (paid - $8 label) capped at the line remaining (R6), then +10% (E3: 16000 -> 15200 -> 16720).
-4. **R3 defect**: replacement first + free label. If the replacement is out of stock, refund the item in full (no R7 deduction). The original shipping fee (R5) is refunded only when a refund/credit is issued at decision time.
+4. **R3 defect** (reason defective OR damaged_on_arrival, incl. part of a multi-unit item unusable, e.g. TK-104, TK-127): replacement of the line first + free label. If out_of_stock: refund the line in full (no R7) plus the SHIP line (R5). Wrong item stays R5: refund item + SHIP line + free label. Ivy is asked about partial defects in discovery; a different answer is logged as a gap.
 5. **R1 used/worn item**: sent to a person (no money guessed).
 6. **Item not identifiable** on a multi-line order: ask the customer which item (R9 style), no money.
-7. **Approval amount** = total money leaving on the ticket (refunds + credit + shipping refund). `> limit` waits; `== limit` does not.
-8. **R12 kit part** = kit price x part list price / sum of kit list prices, rounded half-up, then $8 label fee (E9 fixture -> 4343).
+7. **R10 is per SINGLE refund or credit** (Tomas; brief "any single refund or credit above $250"): if any one refund/credit action is above the limit ($250 v1, $150 v2; exactly the limit does not wait), the ticket's money waits for one approval whose amount is the sum of the over-limit actions (normally the one refund).
+8. **R12 kit part** = kit price x part list price / sum of kit list prices, rounded half-up, then $8 label fee (TK-109 pan: 12000 x 6000 / 14000 = 5143 - 800 = 4343). A mentioned part wins over the kit name; parts the customer says they are KEEPING are dropped.
 9. Deliver over its deadline: we reply `deferred` and let the work finish in the background (rare).
 10. During Check contract `world.mcp_url` is synthetic; we only call the world when it starts with `https://`. Deliver against a synthetic world returns `rejected` with that reason.
 
@@ -44,6 +45,14 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Line remaining comes from payments_get_order (`remaining`) and caps every refund (R6); the world also refuses with exceeds_remaining.
 * R8: gift = model says gift recipient OR the order's gift flag. R11: open-dispute flag on the order.
 * Returns count = helpdesk_customer_returns(days=90, customer=<customer id>); more than 3 -> R11.
+
+## Fixes from Halden run 01a27e74 (score 60; outcome 7/41)
+* B1 `lines` is a dict keyed by line_id ({"L1":..., "SHIP":...}) - was read as a list -> 0 lines -> "which item?" on 34 tickets.
+* B2 a 503 arrives inside an ok envelope (data.status "unavailable", response {"error":"service_unavailable","status":503}) - now raises a retryable ToolError.
+* B3 `parse_dt` dropped the offset -> wrong v1/v2 on TK-120/121/136. B6 day count by ticket opening date in US Eastern.
+* B4 real tool names: helpdesk_set_status, payments_refund, payments_credit (not the preview's *_line names); policy_list -> `pages`, policy_read(page_id).
+* B5 kit part matching (TK-109). B7 keyword fallback negation ("never used it").
+* Discovery: `harness/discovery.py` reads the policy page and asks ~32 specific questions (+ suggested_questions, max 60), logged to conversations/. Simple numeric answers (approval limit, label fee, windows, R7 %, repeat-return limit) override the policy (logged as ERROR "DISCOVERY OVERRIDE"); others are logged as "DISCOVERY NOT IMPLEMENTED".
 
 ## Run scoping
 * product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).

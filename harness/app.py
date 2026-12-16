@@ -1,38 +1,33 @@
 """Front door: describe, submit_order, order_status, deliver, and relay webhooks."""
 from __future__ import annotations
 
-import asyncio, json, logging, time, traceback
+import asyncio, dataclasses, json, logging, time, traceback
 from datetime import datetime, timezone
 
 from . import config
 from .desk import handle_approval, handle_ticket
 from .policy import POLICY_V1, POLICY_V2
 from .redact import jsonl
-from .rules import parse_date, parse_dt
+from .rules import parse_date, parse_dt, shop_date
 from .store import Store
 from .world import World, dump_schemas, find_key, world_from, CANDIDATES
 
 log = logging.getLogger("app")
 
-QUESTIONS = {
-    "rosa": ["What does success look like for the refund desk in this shift?",
-             "Which kinds of tickets must always go to a person rather than be answered automatically?"],
-    "tomas": ["What is the refund approval limit, and is an amount exactly at the limit OK without approval?",
-              "What fees apply to returns (return label fee, restocking), and are they charged once per return?",
-              "How should we treat customers with many repeat refunds or returns?",
-              "Where should refunds go: original payment method, or store credit in some cases?"],
-    "ivy": ["Can you walk me through each return rule (R1-R12) with the day limits, counting delivery day as day 0?",
-            "How should kit parts and missing parts be refunded?",
-            "What reply style do you want: length, tone, signature, and should we cite rule IDs?"],
-    "sam": ["How should we retry when the help desk returns 503?",
-            "Do the payment tools take an idempotency key, and what format should it have?",
-            "Which team chat channel is used for refund approvals, and how do approval decisions come back?",
-            "Can webhooks arrive twice, and how should duplicates be handled?"],
-}
-
-
 def _vdate(v):
-    return parse_date(v) or datetime.utcnow().date()
+    """Shop-local (US Eastern) date of a virtual_now timestamp; the desk prefers the ticket's opening date."""
+    return shop_date(v) or parse_date(v) or datetime.now(timezone.utc).date()
+
+
+V2_FIELDS = ("holiday_full_refund_days", "late_credit_bonus_pct", "approval_limit_cents")   # set by the change order
+
+
+def apply_overrides(base, overrides: dict, is_v2: bool):
+    """Discovery overrides on top of a policy. The change order's own fields win for v2."""
+    ov = {k: v for k, v in (overrides or {}).items() if not (is_v2 and k in V2_FIELDS)}
+    if not is_v2 and "full_refund_days" in ov and "holiday_full_refund_days" not in ov:
+        ov["holiday_full_refund_days"] = ov["full_refund_days"]
+    return dataclasses.replace(base, **ov) if ov else base
 
 
 class App:
@@ -138,33 +133,15 @@ class App:
                 self._check_tools(w, run_id)
                 brief = await w.call("view", {}, kind="factory")
                 dump_schemas(config.DOCS / f"brief_{run_id}.json", brief)
-                people = self._people(brief)            # brief.personas[].id, e.g. "sam"
-                asked = 0
-                for pid_ in people:
-                    qs = next((qs for who, qs in QUESTIONS.items() if who in pid_.lower()), [])
-                    for q in qs:
-                        if asked >= 15:
-                            break
-                        asked += 1
-                        try:
-                            a = await w.call("ask_person", {"person": pid_, "question": q}, kind="factory", timeout=60)
-                        except Exception as e:  # noqa: BLE001
-                            a = {"error": str(e)[:300]}
-                        jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": pid_, "question": q, "answer": a})
-                if not asked:
-                    log.error("NO KNOWN PERSONAS in brief: %s", people)
-                try:
-                    pl = await w.call("policy_list", {}, kind="factory")
-                    pols = {"list": pl, "read": []}
-                    for item in (pl.get("policies") or pl.get("items") or [])[:10]:
-                        pidn = item.get("policy_id") or item.get("id") or item.get("name") if isinstance(item, dict) else item
-                        try:
-                            pols["read"].append(await w.call("policy_read", {"policy_id": pidn}, kind="factory"))
-                        except Exception as e:  # noqa: BLE001
-                            pols["read"].append({"policy_id": pidn, "error": str(e)[:200]})
-                    dump_schemas(config.DOCS / f"policy_{run_id}.json", pols)
-                except Exception as e:  # noqa: BLE001
-                    log.warning("policy read failed: %s", e)
+                people = self._people(brief)            # brief.personas[].id: rosa, tomas, ivy, sam
+                from .discovery import run_discovery
+                disc = await run_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {}, people,
+                                           POLICY_V1)
+                p = self.store.get_product(pid)
+                p["overrides"] = disc["overrides"]
+                p["discovery_gaps"] = disc["not_implemented"]
+                self.store.put_product(pid, p)
+                self._set(okey, note=f"asked {disc['asked']} questions; overrides {disc['overrides'] or 'none'}")
             self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
             self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
             from .selfcheck import run_selfcheck
@@ -260,16 +237,19 @@ class App:
 
     # ------------------------------------------------------------------ deliver
     def policy_for(self, product: dict, deliver_now):
+        """v1/v2 by the ticket's opening time (UTC, offset applied) vs the change order's virtual_now."""
         ch = (product or {}).get("change")
         eff = parse_dt(ch.get("effective_from")) if ch else None
+        ov = (product or {}).get("overrides") or {}
+        v1, v2 = apply_overrides(POLICY_V1, ov, False), apply_overrides(POLICY_V2, ov, True)
 
         def pick(ticket_created):
             if not ch:
-                return POLICY_V1
+                return v1
             if eff is None:
-                return POLICY_V2
+                return v2
             t = ticket_created or parse_dt(deliver_now)
-            return POLICY_V2 if (t is None or t >= eff) else POLICY_V1
+            return v2 if (t is None or t >= eff) else v1
         return pick
 
     def _dkey(self, args, run_id):

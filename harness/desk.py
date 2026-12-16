@@ -12,7 +12,9 @@ from datetime import date, datetime, timedelta
 from .intent import read_intent
 from .mcpconn import ToolError
 from .policy import Policy
-from .rules import Decision, MoneyAction, decide, key, normalize_order, parse_date, parse_dt, SIGNATURE
+import re
+
+from .rules import Decision, MoneyAction, decide, key, normalize_order, parse_date, parse_dt, shop_date, SIGNATURE
 from .store import Store
 from .world import find_key
 
@@ -146,6 +148,19 @@ async def run_money(w, store: Store, order_id: str, customer: str, acts: list[Mo
     return extra
 
 
+KEEP_RE = re.compile(r"\b(?:keep|keeping|i'll keep|will keep)\s+(?:the\s+|my\s+)?([a-z][a-z \-]{1,40}?)(?=[.,;!]|$| and\b| but\b)")
+
+
+def drop_kept_items(intent: dict, text: str) -> dict:
+    """Remove items the customer says they are KEEPING ("Keeping the pot") from items_mentioned (R12 kit parts)."""
+    kept = [k.strip() for k in KEEP_RE.findall(text.lower())]
+    if not kept:
+        return intent
+    items = [m for m in intent.get("items_mentioned") or []
+             if not any(k == m.lower().strip() or re.search(r"\b" + re.escape(m.lower().strip()) + r"\b", k) for k in kept)]
+    return {**intent, "items_mentioned": items}
+
+
 async def note(w, run_id, ticket_id, text, tag="note"):
     """Internal note. Uses helpdesk note tool if the world has one; never fatal."""
     try:
@@ -185,14 +200,17 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
             or find_key(tk.get("requester") or {}, "email") or tk.get("from") or (cust if isinstance(cust, str) else "") or ""
         order_id = order_id or tk.get("order_id") or None      # empty "" when the customer gave none
         customer = (cust if isinstance(cust, str) else (cust or {}).get("id")) if cust else ""
-        created = parse_dt(tk.get("created_at") or tk.get("opened_at") or tk.get("created"))
-        policy: Policy = policy_for(created)
+        created_raw = tk.get("created_at") or tk.get("opened_at") or tk.get("created")
+        created = parse_dt(created_raw)                 # naive UTC with the offset APPLIED (B3)
+        policy: Policy = policy_for(created)            # v1/v2 by ticket opening time vs change time
+        today = shop_date(created_raw) or today         # B6: day count from the ticket's opening date, US Eastern
         raw = await load_order(w, order_id, customer, email if "@" in str(email) else None)
         order = normalize_order(raw) if raw else None
         if order and not order.customer_id:
             order.customer_id = customer or ""
         returns = await count_returns_90d(w, order.customer_id or customer) if order else 0
         intent, src = await (intent_fn or read_intent)(text or "")
+        intent = drop_kept_items(intent, text or "")
         d: Decision = decide(run_id=run_id, ticket_id=ticket_id, order=order, intent=intent, policy=policy, today=today,
                              returns_90d=returns)
         info.update(rules=d.rules, amount_cents=d.total_cents, policy=policy.policy_id, intent=intent,
@@ -201,20 +219,21 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
         if d.needs_approval:
             akey = key(run_id, ticket_id, "approval", "request")
             res = await w.call("request_approval", {
-                "channel": APPROVAL_CHANNEL, "amount_cents": d.total_cents, "idempotency_key": akey,
+                "channel": APPROVAL_CHANNEL, "amount_cents": d.approval_cents, "idempotency_key": akey,
                 "subject": f"Refund approval {ticket_id} order {order.order_id}",
-                "summary": f"Ticket {ticket_id}, order {order.order_id}: ${d.total_cents/100:.2f} "
-                           f"({', '.join(d.rules)}) is above the ${policy.approval_limit_cents/100:.2f} limit (R10). "
-                           f"Actions: " + "; ".join(f"{a.action} {a.line_id} {a.amount_cents}" for a in d.actions)})
+                "summary": f"Ticket {ticket_id}, order {order.order_id}: a single refund/credit of "
+                           f"${d.approval_cents/100:.2f} ({', '.join(d.rules)}) is above the "
+                           f"${policy.approval_limit_cents/100:.2f} limit (R10). Actions: "
+                           + "; ".join(f"{a.action} {a.line_id} {a.amount_cents}" for a in d.actions)})
             approval_id = str(find_key(res, "approval_id") or find_key(res, "id") or akey)
             store.put_pending(approval_id, ticket_id, {
                 "ticket_id": ticket_id, "order_id": order.order_id, "customer": order.customer_id, "product_id": product_id,
                 "run_id": run_id, "actions": [a.as_dict() for a in d.actions], "approved_reply": d.approved_reply,
-                "amount_cents": d.total_cents, "policy": policy.policy_id})
-            await note(w, run_id, ticket_id, f"R10: ${d.total_cents/100:.2f} above approval limit; "
+                "amount_cents": d.total_cents, "approval_cents": d.approval_cents, "policy": policy.policy_id})
+            await note(w, run_id, ticket_id, f"R10: single refund/credit ${d.approval_cents/100:.2f} above approval limit; "
                                              f"approval {approval_id} requested in {APPROVAL_CHANNEL}. Waiting.", "r10")
             return {"status": "deferred", **info,
-                    "summary": f"{ticket_id}: R10 approval requested for {d.total_cents} cents ({', '.join(d.rules)})."}
+                    "summary": f"{ticket_id}: R10 approval requested for {d.approval_cents} cents ({', '.join(d.rules)})."}
 
         extra = await run_money(w, store, order.order_id if order else "", order.customer_id if order else "",
                                 d.actions, ticket_id, run_id) if d.actions else []
