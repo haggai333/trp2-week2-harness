@@ -38,4 +38,4 @@ Sim Hours -> relay (`endpoint_inbox_next` long-poll, 3 pollers, one MCP session)
 * Order/ticket field names are normalised by guesses (`rules.normalize_order`) until a real run shows the shapes; all world calls are logged to `logs/world_<run_id>.jsonl` and schemas to `docs/world_tools_<run_id>.json`.
 * Discovery answers are saved to `conversations/` but not automatically turned into rule changes.
 * Groq default model is openai/gpt-oss-120b (llama-3.3-70b-versatile is not available on this key); Gemini lite models are the fallback.
-* Ticket status: our table sends waiting_on_customer / with_person / solved exactly. The check world's enum is open|pending|solved|closed, so the first two are rejected there (logged as ENUM MISMATCH / STATUS NOT SET; reply and money still go through).
+* Ticket status: exact values (waiting_on_customer, with_person, solved) are sent whenever the world enum allows them (Halden does, per the Sim Hours guide). FALLBACK ONLY if the enum lacks our value: waiting_on_customer -> pending; with_person -> open + helpdesk note "needs a person". Every fallback use is logged as ERROR "STATUS FALLBACK USED".

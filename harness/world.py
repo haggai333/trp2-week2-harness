@@ -63,6 +63,9 @@ ALIASES = {
 RETRY_DELAYS = [1, 2, 4, 8]
 # Exact ticket-status mapping table (our status -> help desk status). No fuzzy matching.
 STATUS_MAP = {"waiting_on_customer": "waiting_on_customer", "with_person": "with_person", "solved": "solved"}
+# FALLBACK ONLY when the world's status enum lacks our exact value (e.g. the contract-check world:
+# open|pending|solved|closed). Halden accepts our exact values, so this must never fire there.
+STATUS_FALLBACK = {"waiting_on_customer": "pending", "with_person": "open"}
 
 
 def find_key(obj, name):
@@ -124,6 +127,25 @@ class World:
             except Exception as e:  # noqa: BLE001
                 out[kind] = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
         return out
+
+    async def status_for(self, status: str, kind: str = "app") -> tuple[str, bool]:
+        """Value to send to set_status: our exact value if the enum allows it (or there is no enum),
+        else the STATUS_FALLBACK value (logged as ERROR). Returns (value, fallback_used)."""
+        try:
+            await self._conn(kind)
+        except Exception:  # noqa: BLE001
+            return status, False
+        tool = self.resolve(kind, "set_status")
+        props = ((self.tools.get(kind, {}).get(tool) or {}).get("inputSchema") or {}).get("properties") or {}
+        enum = (props.get("status") or props.get("state") or {}).get("enum")
+        if not enum or status in enum:
+            return status, False
+        fb = STATUS_FALLBACK.get(status)
+        if fb in enum:
+            log.error("STATUS FALLBACK USED: %r not in %s enum %s -> sending %r", status, tool, enum, fb)
+            return fb, True
+        log.error("STATUS %r not in %s enum %s and no fallback; sending exact value", status, tool, enum)
+        return status, False
 
     async def _raw_call(self, kind, tool, args, timeout):
         c = await self._conn(kind)

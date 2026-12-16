@@ -156,8 +156,11 @@ async def finish(w, run_id, ticket_id, reply: str | None, status: str, note_text
         await w.call("reply", {"ticket_id": ticket_id, "text": reply[:2000],
                                "idempotency_key": key(run_id, ticket_id, "reply", tag)})
     try:
-        await w.call("set_status", {"ticket_id": ticket_id, "status": status,
-                                    "idempotency_key": key(run_id, ticket_id, "status", f"{tag}-{status}")})
+        value, fallback = await w.status_for(status)
+        if fallback and status == "with_person":
+            await note(w, run_id, ticket_id, "needs a person", f"{tag}-needs-person")
+        await w.call("set_status", {"ticket_id": ticket_id, "status": value,
+                                    "idempotency_key": key(run_id, ticket_id, "status", f"{tag}-{value}")})
     except Exception as e:  # noqa: BLE001  reply already sent; a status problem must not hide that
         log.error("STATUS NOT SET on %s to %r: %s", ticket_id, status, e)
 
