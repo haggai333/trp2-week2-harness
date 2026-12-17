@@ -24,6 +24,7 @@ DISCOVERY_DEADLINE_S = 240.0   # discovery budget: run 3 took 229 s (26 question
 DISCOVERY_GRACE_S = 30.0       # hard cut after deadline + grace if discovery itself does not stop
 BUILD_WATCHDOG_S = 420.0       # order accepted -> mark_build_complete; past this, release 1.0.0 on a fresh connection
 RELEASE_FALLBACK_S = 300.0     # the watchdog's own release attempt gets this long
+MOLD_TIMEOUT_S = 90.0          # mold extraction after discovery (4 model calls, ~30 s measured on run 3)
 
 V2_FIELDS = ("holiday_full_refund_days", "late_credit_bonus_pct", "approval_limit_cents")   # set by the change order
 
@@ -190,7 +191,10 @@ class App:
         p["discovery_gaps"] = disc["not_implemented"]
         p["shop"] = str(find_key(brief, "scenario") and (find_key(brief, "scenario") or {}).get("id") or "")
         self.store.put_product(pid, p)
-        self._write_mold(pid)
+        try:     # a model reads the logged answers into the mold; bounded so it never holds the release back
+            await asyncio.wait_for(self._write_mold(pid), MOLD_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            log.error("MOLD TIMEOUT for %s after %.0f s; building without a fresh mold", pid, MOLD_TIMEOUT_S)
         self._set(okey, note=f"asked {disc['asked']} questions{' (cut at deadline)' if disc.get('cut') else ''}; "
                              f"overrides {disc['overrides'] or 'none'}")
 
@@ -256,7 +260,7 @@ class App:
             self.store.put_product(pid, p)
             self._set(okey, state="deploying", stage="deploying", note="v2 switched; reporting live")
             self._export_order(okey)
-            self._write_mold(pid)            # adds version 1.1.0 from the change order (file I/O only, ms)
+            self._spawn(self._write_mold(pid))   # adds version 1.1.0 in the background: never delays the switch
             w = self.world_for(pid)
             if not w.real and o.get("world"):
                 w = world_from(o.get("world"), run_id)
@@ -288,23 +292,28 @@ class App:
         path.write_text(json.dumps(rec, indent=1) + "\n")
         return path
 
-    def _write_mold(self, pid: str):
-        """(Re)build molds/<product>/mold.yaml from the logged files. Never fails the build: problems are logged."""
+    async def _write_mold(self, pid: str, ask_model=None):
+        """(Re)build molds/<product>/mold.yaml from the logged files with the generic builder (a model proposes,
+        code verifies every citation). Never fails the build: problems are logged."""
         from . import mold as M
         try:
             p = self.store.get_product(pid) or {}
-            run_id, shop = p.get("run_id") or "norun", p.get("shop") or ""
-            if shop not in M.SPECS:
-                log.error("MOLD NOT BUILT: no mold spec for shop %r (product %s)", shop, pid)
-                return None
+            run_id = p.get("run_id") or "norun"
             conv = config.CONVERSATIONS / f"{run_id}.jsonl"
-            co, od = config.DOCS / f"change_order_{run_id}.json", config.DOCS / f"order_{run_id}.json"
-            m = M.build_mold(shop, pid, run_id, conv, co if co.exists() else None, od if od.exists() else None)
+            if not conv.exists():
+                log.error("MOLD NOT BUILT for %s: no conversation log %s", pid, conv.name)
+                return None
+            opt = lambda q: q if q.exists() else None   # noqa: E731
+            m = await M.build_mold(pid, run_id, conv, opt(config.DOCS / f"brief_{run_id}.json"),
+                                   opt(config.DOCS / f"change_order_{run_id}.json"),
+                                   opt(config.DOCS / f"order_{run_id}.json"), ask_model=ask_model,
+                                   shop=p.get("shop") or "")
             errs = M.check_mold(m)
             if errs:
                 log.error("MOLD CHECK %s: %s", pid, errs)
             path = M.write_mold(m, config.MOLDS / pid)
-            log.info("mold written: %s (%d open questions)", path, len(m["open_questions"]))
+            log.info("mold written: %s (%d open questions, %d rejected proposals)", path, len(m["open_questions"]),
+                     len(m["rejected_proposals"]))
             return path
         except Exception as e:  # noqa: BLE001
             log.error("MOLD FAILED for %s: %s: %s", pid, type(e).__name__, str(e)[:300])

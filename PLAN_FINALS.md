@@ -12,7 +12,7 @@ Decisions taken (Thu 17 Dec):
 - **Product repos are PUBLIC.** Secret scan of the product repo (tree + history) before every push.
 - **Hidden-checks repo stays PRIVATE during builds.** **Sat 19 Dec, before submission:** make it readable to the graders (add them as readers or make it public after the last build), then re-check that no build ran after that. Also in CLAIMS.md.
 - **Step 2 script ready** (`scripts/bot_check.py`, uses `harness/gh.py`; offline tests in `tests/test_bot_check.py`): waiting for the bot account + `.env` keys, then run by the owner.
-- **Step 4 done**: `harness/mold.py` + `scripts/build_mold.py`; Halden mold `molds/halden-01a27ed8/mold.yaml` from run 3's conversation and change order (exported to `docs/order_*`, `docs/change_order_*`). The build path rewrites the mold after discovery and after a change order. Mold numbers == `POLICY_V1`/`POLICY_V2` (test); step 5 makes the product READ the mold. **Friday needs a larkspur mold spec** (field patterns from its policy pages) written Fri after 09:00 EAT.
+- **Step 4 done, generic** (owner's review 17 Dec: a person writing Larkspur's field rules would be penalised): `harness/mold.py` has no shop-specific rules; a model proposes fields per sentence of the brief, policy pages and answers, code verifies every quote and value; DEFAULTs carry reasons. Halden mold `molds/halden-01a27ed8/mold.yaml` reproduced from run 3 by replaying recorded model answers (test). Larkspur's mold is built by the harness from its own discovery on Friday, no hand-written spec.
 - **Step 10 (Dockerfile) waits** for the Final 2 sandbox announcement (lead tutor 16 Dec 17:49: "not final yet, clearer tomorrow"). Do not build it before.
 
 ## 0. The one big honest fact

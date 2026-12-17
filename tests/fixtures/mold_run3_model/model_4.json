@@ -1,0 +1,178 @@
+{
+ "meta": {
+  "model": "gemini/gemini-3.1-flash-lite",
+  "usage": {
+   "promptTokenCount": 1139,
+   "candidatesTokenCount": 1132,
+   "totalTokenCount": 2271,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1139
+    }
+   ],
+   "serviceTier": "standard"
+  },
+  "elapsed_s": 7.67
+ },
+ "data": {
+  "sentences": [
+   {
+    "s": "S1",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S2",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "holiday_window",
+      "rule": "S2",
+      "value": "November 15 to December 31",
+      "quote": "Orders delivered from November 15 to December 31",
+      "reason": "Defines the date range for the holiday return policy."
+     },
+     {
+      "name": "holiday_full_refund_days",
+      "rule": "S2",
+      "value": 45,
+      "quote": "get 45 days for a full refund",
+      "reason": "Sets the full refund window for holiday deliveries."
+     },
+     {
+      "name": "full_refund_days",
+      "rule": "S2",
+      "value": 30,
+      "quote": "other orders keep 30",
+      "reason": "Sets the standard full refund window for non-holiday deliveries."
+     }
+    ]
+   },
+   {
+    "s": "S3",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "late_credit_bonus_pct",
+      "rule": "S3",
+      "value": 10,
+      "quote": "gets a 10% bonus on the credit amount",
+      "reason": "Defines the bonus percentage for late returns issued as store credit."
+     }
+    ]
+   },
+   {
+    "s": "S4",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "approval_limit_cents",
+      "rule": "S4",
+      "value": 15000,
+      "quote": "the approval limit drops to $150",
+      "reason": "Sets the monetary threshold above which refunds require manual approval."
+     }
+    ]
+   },
+   {
+    "s": "S5",
+    "not_rule": true,
+    "fields": []
+   }
+  ],
+  "unanswered": [
+   {
+    "name": "late_window_days",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the number of days after delivery that a late return is accepted."
+   },
+   {
+    "name": "label_fee_cents",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "S3 mentions a label fee exists but does not state the amount."
+   },
+   {
+    "name": "missing_parts_pct",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the deduction percentage for missing parts."
+   },
+   {
+    "name": "defect_days",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the coverage period for defects."
+   },
+   {
+    "name": "returns_limit_90d",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the return frequency limit."
+   },
+   {
+    "name": "restocking_fee_cents",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the restocking fee amount."
+   },
+   {
+    "name": "approval_channel",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the team chat channel for approvals."
+   },
+   {
+    "name": "to_person_triggers",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies triggers for manual intervention."
+   },
+   {
+    "name": "reply_signature",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the customer reply signature."
+   },
+   {
+    "name": "money_unit",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the system money unit."
+   },
+   {
+    "name": "retry_on_503",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the retry policy for 503 errors."
+   },
+   {
+    "name": "duplicates",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies how duplicate requests are handled."
+   },
+   {
+    "name": "idempotency_key",
+    "asked_lines": [
+     "L12"
+    ],
+    "note": "No sentence specifies the idempotency key structure."
+   }
+  ]
+ }
+}

@@ -1,0 +1,87 @@
+{
+ "meta": {
+  "model": "gemini/gemini-3.1-flash-lite",
+  "usage": {
+   "promptTokenCount": 1570,
+   "candidatesTokenCount": 521,
+   "totalTokenCount": 2091,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 1570
+    }
+   ],
+   "serviceTier": "standard"
+  },
+  "elapsed_s": 4.55
+ },
+ "data": {
+  "sentences": [
+   {
+    "s": "S1",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S2",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "holiday_window",
+      "rule": "C1",
+      "value": "November 15 to December 31",
+      "quote": "November 15 to December 31",
+      "reason": "Defines the date range for the holiday return policy."
+     },
+     {
+      "name": "holiday_full_refund_days",
+      "rule": "C1",
+      "value": 45,
+      "quote": "45 days for a full refund",
+      "reason": "Updates the holiday return window to 45 days."
+     }
+    ]
+   },
+   {
+    "s": "S3",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "late_credit_bonus_pct",
+      "rule": "C1",
+      "value": 10,
+      "quote": "10% bonus",
+      "reason": "Sets the bonus percentage for late returns issued as store credit."
+     }
+    ]
+   },
+   {
+    "s": "S4",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "approval_limit_cents",
+      "rule": "C1",
+      "value": 15000,
+      "quote": "approval limit drops to $150",
+      "reason": "Lowers the threshold for manual refund approval."
+     }
+    ]
+   },
+   {
+    "s": "S5",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "rest_unchanged",
+      "rule": "C1",
+      "value": true,
+      "quote": "Everything else stays the same",
+      "reason": "Confirms all other existing rules remain in effect."
+     }
+    ]
+   }
+  ],
+  "unanswered": []
+ }
+}

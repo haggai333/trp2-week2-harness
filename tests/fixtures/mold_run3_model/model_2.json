@@ -1,0 +1,175 @@
+{
+ "meta": {
+  "model": "gemini/gemini-3.5-flash-lite",
+  "usage": {
+   "promptTokenCount": 2408,
+   "candidatesTokenCount": 762,
+   "totalTokenCount": 3170,
+   "promptTokensDetails": [
+    {
+     "modality": "TEXT",
+     "tokenCount": 2408
+    }
+   ],
+   "serviceTier": "standard"
+  },
+  "elapsed_s": 8.67
+ },
+ "data": {
+  "sentences": [
+   {
+    "s": "S18",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "returns_limit_90d",
+      "rule": "S18",
+      "value": 3,
+      "quote": "more than 3 returns by the same customer in the last 90 days",
+      "reason": "Defines the threshold for returns in 90 days that triggers hand-off to a person."
+     }
+    ]
+   },
+   {
+    "s": "S24",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S26",
+    "not_rule": true,
+    "fields": []
+   }
+  ],
+  "unanswered": [
+   {
+    "name": "holiday_full_refund_days",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states holiday_full_refund_days."
+   },
+   {
+    "name": "late_credit_bonus_pct",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states late_credit_bonus_pct."
+   },
+   {
+    "name": "restocking_fee_cents",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states restocking_fee_cents."
+   },
+   {
+    "name": "holiday_window",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states holiday_window."
+   },
+   {
+    "name": "money_unit",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states money_unit."
+   },
+   {
+    "name": "retry_on_503",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states retry_on_503."
+   },
+   {
+    "name": "duplicates",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states duplicates."
+   },
+   {
+    "name": "idempotency_key",
+    "asked_lines": [
+     "L1",
+     "L6",
+     "L11",
+     "L12",
+     "L14",
+     "L23",
+     "L24",
+     "L25",
+     "L26",
+     "B1"
+    ],
+    "note": "No sentence states idempotency_key."
+   }
+  ]
+ }
+}

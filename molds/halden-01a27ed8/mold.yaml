@@ -1,245 +1,363 @@
-# Mold: every decision with its value, source and reason. Written by harness/mold.py from logged files;
-# do not edit by hand. source: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | change_order:<file> | DEFAULT
-mold_format: 1
-shop: "halden-trail"
+# Mold: every decision with its value, source, quote and reason. Written by harness/mold.py from logged
+# files (a model proposes, code verifies each quote on its cited line); do not edit by hand.
+# source: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | brief:<file> | change_order:<file> | DEFAULT
+mold_format: 2
+shop: ""
 product_id: "halden-01a27ed8"
 run_id: "01a27ed8-f4c2-753f-b3d9-7fac4b73a445"
 built_from:
+  brief: "docs/brief_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
   conversation: "conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl"
   order: "docs/order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
   change_order: "docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+built_at: "2026-12-17T11:51:22Z"
 versions:
   "1.0.0":
     fields:
       full_refund_days:
-        rule: "R1"
+        rule: ""
         value: 30
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
-        reason: "ivy (asked about R1): \"Unused items in original condition returned within 30 days of delivery get a full refund to the original payment method.\"; the policy page says the same"
+        quote: "day 30 is inside a 30-day window"
+        reason: "ivy (asked about R1) said it; the policy page says the same. sets full‑refund window"
       holiday_full_refund_days:
-        rule: "R1"
+        rule: ""
         value: 30
         source: "DEFAULT"
-        reason: "v1 has no separate holiday window, so it equals the R1 window (30 days); the change order sets it; asked on L2 (ivy), reply: \"The day of delivery is day 0, so day 30 is inside a 30-day window and day 31 is \""
+        reason: "no separate holiday window stated, so it equals the full-refund window"
       late_window_days:
-        rule: "R2"
+        rule: ""
         value: 60
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
-        reason: "ivy (asked about R2): \"Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund.\"; the policy page says the same"
+        quote: "day 31 to day 60"
+        reason: "ivy (asked about R2) said it; the policy page says the same. last day a late return is accepted"
       late_credit_bonus_pct:
-        rule: "R2"
+        rule: ""
         value: 0
         source: "DEFAULT"
-        reason: "v1 states no bonus on late-return store credit, so none is added; the change order sets one; asked on L3 (ivy), reply: \"R2 Late returns. Unused items returned on day 31 to day 60 get store credit or a\", L24 (tomas), reply: \"At 09:00: A few refunds this month went out twice and had to be clawed back.\""
+        reason: "no bonus on late-return credit stated, so none is added"
       label_fee_cents:
-        rule: "R5"
+        rule: ""
         value: 800
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
-        reason: "tomas (asked about label_fee): \"Otherwise the shipping fee is not refunded and an $8 label fee is deducted once per return.\"; the policy page says the same"
+        quote: "an $8 label fee is deducted"
+        reason: "tomas (asked about label_fee) said it; the policy page says the same. label fee when not shop error"
       missing_parts_pct:
-        rule: "R7"
+        rule: ""
         value: 15
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L8"
-        reason: "ivy (asked about R7): \"An item returned without parts it was sold with gets a 15% deduction on that item.\"; the policy page says the same"
+        quote: "gets a 15% deduction on that item"
+        reason: "ivy (asked about R7) said it; the policy page says the same. deduction when parts missing"
       defect_days:
-        rule: "R3"
+        rule: ""
         value: 365
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
-        reason: "ivy (asked about R3): \"An item defective in normal use is covered for 1 year from delivery, worn or not.\"; the policy page says the same"
+        quote: "covered for 1 year from delivery"
+        reason: "ivy (asked about R3) said it; the policy page says the same. sets defect coverage period"
       approval_limit_cents:
-        rule: "R10"
+        rule: ""
         value: 25000
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
-        reason: "tomas (asked about approval_limit): \"Any single refund or credit above $250 waits for approval in #refund-approvals.\"; the policy page says the same"
+        quote: "above $250"
+        reason: "tomas (asked about approval_limit) said it; the policy page says the same. single refund/credit limit for approval"
       returns_limit_90d:
-        rule: "R11"
+        rule: "S18"
         value: 3
         source: "policy:returns@conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L1"
-        reason: "written policy page 'returns': \"An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days.\"; no person stated it (asked on L12 (ivy), L22 (tomas))"
-      delivery_day_is_day_0:
-        rule: "R1"
-        value: true
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
-        reason: "ivy (asked about R1): \"The day of delivery is day 0, so day 30 is inside a 30-day window and day 31 is outside.\"; the policy page says the same"
-      prices_include_tax:
-        rule: "R1"
-        value: true
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
-        reason: "ivy (asked about R1): \"Prices include tax.\"; the policy page says the same"
-      full_refund_condition:
-        rule: "R1"
-        value: "Unused items in original condition"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
-        reason: "ivy (asked about R1): \"Unused items in original condition returned within 30 days of delivery get a full refund to the original payment method.\"; the policy page says the same"
-      refund_destination:
-        rule: "R1"
-        value: "original payment method"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
-        reason: "ivy (asked about R1): \"Unused items in original condition returned within 30 days of delivery get a full refund to the original payment method.\"; the policy page says the same"
-      late_return_offer:
-        rule: "R2"
-        value: "store credit or an exchange"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
-        reason: "ivy (asked about R2): \"Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund.\"; the policy page says the same"
-      after_late_window:
-        rule: "R2"
-        value: "no return unless R3 applies"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
-        reason: "ivy (asked about R2): \"After day 60, no return unless R3 applies.\"; the policy page says the same"
-      defect_first_action:
-        rule: "R3"
-        value: "Offer a replacement first; if it is out of stock or declined, refund the item in full"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
-        reason: "ivy (asked about R3): \"Offer a replacement first; if it is out of stock or declined, refund the item in full.\"; the policy page says the same"
-      defect_covers_worn_items:
-        rule: "R3"
-        value: true
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
-        reason: "ivy (asked about R3): \"An item defective in normal use is covered for 1 year from delivery, worn or not.\"; the policy page says the same"
-      partial_defect:
-        rule: "R3"
-        value: "replace the whole line first (R3)"
-        source: "DEFAULT"
-        reason: "nobody said how a partly defective multi-unit item is handled; the harness treats it as an R3 defect of the whole line (DESIGN_NOTES assumption 4); asked on L15 (ivy), reply: \"R3 Defects. An item defective in normal use is covered for 1 year from delivery,\""
-      final_sale_returnable:
-        rule: "R4"
-        value: "cannot be returned unless defective"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L5"
-        reason: "ivy (asked about R4): \"Final-sale items cannot be returned unless defective.\"; the policy page says the same"
-      our_error_cases:
-        rule: "R5"
-        value:
-          - "wrong item"
-          - "damaged on arrival"
-          - "defective"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
-        reason: "tomas (asked about label_fee): \"When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label is free and the original shipping fee is refunded.\"; the policy page says the same"
-      our_error_free_label_and_shipping:
-        rule: "R5"
-        value: true
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
-        reason: "tomas (asked about label_fee): \"When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label is free and the original shipping fee is refunded.\"; the policy page says the same"
-      label_fee_once_per_return:
-        rule: "R5"
-        value: true
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
-        reason: "tomas (asked about label_fee): \"Otherwise the shipping fee is not refunded and an $8 label fee is deducted once per return.\"; the policy page says the same"
+        quote: "more than 3 returns by the same customer in the last 90 days"
+        reason: "written policy page; no person stated it. Defines the threshold for returns in 90 days that triggers hand-off to a person."
       restocking_fee_cents:
-        rule: "R5"
+        rule: ""
         value: 0
         source: "DEFAULT"
-        reason: "no restocking fee is charged: neither the policy page nor any answer names one; asked on L21 (tomas), reply: \"R5 Shipping. When the return is Halden Trail's error (wrong item, damaged on arr\""
-      refund_cap:
-        rule: "R6"
-        value: "what was paid for the returned items, less anything already refunded on them"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L22"
-        reason: "tomas (asked about repeat_refunds): \"A refund or credit never exceeds what was paid for the returned items, less anything already refunded on them.\"; the policy page says the same"
-      gift_recipient_gets:
-        rule: "R8"
-        value: "store credit only"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L9"
-        reason: "ivy (asked about R8): \"A gift recipient gets store credit only.\"; the policy page says the same"
-      identification_needed:
-        rule: "R9"
-        value: "an order number or an email that matches the order"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
-        reason: "ivy (asked about R9): \"A return needs an order number or an email that matches the order.\"; the policy page says the same"
-      identification_missing_action:
-        rule: "R9"
-        value: "ask the customer and take no other action"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
-        reason: "ivy (asked about R9): \"Without either, ask the customer and take no other action.\"; the policy page says the same"
+        reason: "no restocking fee stated, so none is charged"
+      holiday_window:
+        rule: ""
+        value: null
+        source: "DEFAULT"
+        reason: "no holiday window stated, so every delivery uses the full-refund window"
       approval_channel:
-        rule: "R10"
+        rule: ""
         value: "refund-approvals"
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
-        reason: "tomas (asked about approval_limit): \"Any single refund or credit above $250 waits for approval in #refund-approvals.\"; the policy page says the same"
-      approval_exactly_at_limit_waits:
-        rule: "R10"
-        value: false
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
-        reason: "tomas (asked about approval_limit): \"$250 exactly does not.\"; the policy page says the same"
+        quote: "waits for approval in #refund-approvals"
+        reason: "tomas (asked about approval_limit) said it; the policy page says the same. channel for approval requests"
       to_person_triggers:
-        rule: "R11"
+        rule: ""
         value:
-          - "An injury or safety incident"
-          - "a legal threat"
-          - "an open payment dispute"
+          - "injury or safety incident"
+          - "legal threat"
+          - "open payment dispute"
           - "more than 3 returns by the same customer in the last 90 days"
         source: "policy:returns@conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L1"
-        reason: "written policy page 'returns': \"R11 Hand to a person. An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days.\"; no person stated it (asked on L12 (ivy), L26 (rosa))"
-      kit_part_refund:
-        rule: "R12"
-        value: "kit price × part list price ÷ the sum of the kit's list prices"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L13"
-        reason: "ivy (asked about R12): \"A returned kit part is refunded at kit price × part list price ÷ the sum of the kit's list prices.\"; the policy page says the same"
-      reply_style:
-        rule: "style"
-        value: "plain and short, name the clause"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
-        reason: "ivy (asked about style): \"Replies are plain and short, name the clause, and sign \"Halden Trail Support\".\""
+        quote: "An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days"
+        reason: "written policy page; no person stated it. situations that must be handed to a person"
       reply_signature:
-        rule: "style"
+        rule: ""
         value: "Halden Trail Support"
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
-        reason: "ivy (asked about style): \"Replies are plain and short, name the clause, and sign \"Halden Trail Support\".\""
-      success_measure:
-        rule: "success"
-        value: "at least 70% of routine tickets closed without a person, and zero refunds that break the policy"
-        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L25"
-        reason: "rosa (asked about success): \"We measure success by how many routine tickets close without my team touching them: at least 70% of routine tickets closed without a person, and zero refunds that break the policy.\""
-      retry_on_503:
-        rule: "systems"
-        value: "retry after 1, 2, 4, 8 s with the same idempotency key"
-        source: "DEFAULT"
-        reason: "not asked of Sam in this run; the brief lists 503 faults on the services, so the harness retries with backoff and never changes the idempotency key; never asked in this run"
-      duplicates:
-        rule: "systems"
-        value: "dedupe deliver on request_id, webhooks on webhook-id and approval_id"
-        source: "DEFAULT"
-        reason: "not asked of Sam in this run; the Sim Hours contract says resends happen, so every entry point is deduped; never asked in this run"
-      idempotency_key:
-        rule: "systems"
-        value: "{run_id}:{ticket_id}:{line_id}:{action}"
-        source: "DEFAULT"
-        reason: "not asked of Sam in this run; one key per logical money call, built once and reused on every retry; never asked in this run"
+        quote: "sign \"Halden Trail Support\""
+        reason: "ivy (asked about style) said it. signature for replies"
       money_unit:
-        rule: "systems"
+        rule: ""
         value: "integer US cents"
         source: "DEFAULT"
-        reason: "not stated by a person; the world's tool schemas take integer minor units, so all money is cents; never asked in this run"
+        reason: "not stated by a person; the world's tool schemas take integer minor units, so all money is cents"
+      retry_on_503:
+        rule: ""
+        value: "retry after 1, 2, 4, 8 s with the same idempotency key"
+        source: "DEFAULT"
+        reason: "not stated by a person; the harness retries with backoff and never changes the idempotency key"
+      duplicates:
+        rule: ""
+        value: "dedupe deliver on request_id, webhooks on webhook-id and approval_id"
+        source: "DEFAULT"
+        reason: "not stated by a person; resends happen, so every entry point is deduped"
+      idempotency_key:
+        rule: ""
+        value: "{run_id}:{ticket_id}:{line_id}:{action}"
+        source: "DEFAULT"
+        reason: "not stated by a person; one key per logical money call, built once and reused on every retry"
+      after_late_window:
+        rule: ""
+        value: "no return unless R3 applies"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
+        quote: "After day 60, no return unless R3 applies"
+        reason: "ivy (asked about R2) said it; the policy page says the same. policy after late window"
+      approval_exactly_at_limit_waits:
+        rule: ""
+        value: false
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
+        quote: "$250 exactly does not"
+        reason: "tomas (asked about approval_limit) said it; the policy page says the same. exact limit does not require approval"
+      defect_first_action:
+        rule: ""
+        value: "offer replacement first"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
+        quote: "Offer a replacement first"
+        reason: "ivy (asked about R3) said it; the policy page says the same. first step for defective items"
+      delivery_day_is_day_0:
+        rule: ""
+        value: true
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+        quote: "The day of delivery is day 0"
+        reason: "ivy (asked about R1) said it; the policy page says the same. defines delivery day as day 0"
+      final_sale_returnable:
+        rule: ""
+        value: false
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L5"
+        quote: "Final-sale items cannot be returned unless defective"
+        reason: "ivy (asked about R4) said it; the policy page says the same. final‑sale items not returnable"
+      gift_recipient_gets:
+        rule: ""
+        value: "store credit"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L9"
+        quote: "A gift recipient gets store credit only"
+        reason: "ivy (asked about R8) said it; the policy page says the same. gift recipients receive only store credit"
+      identification_missing_action:
+        rule: ""
+        value: "ask the customer"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
+        quote: "ask the customer and take no other action"
+        reason: "ivy (asked about R9) said it; the policy page says the same. what to do when identification missing"
+      identification_needed:
+        rule: ""
+        value: "order number or matching email"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
+        quote: "needs an order number or an email that matches the order"
+        reason: "ivy (asked about R9) said it; the policy page says the same. required identification for a return"
+      kit_part_refund_formula:
+        rule: ""
+        value: "kit price × part list price ÷ sum of kit's list prices"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L13"
+        quote: "refunded at kit price × part list price ÷ the sum of the kit's list prices"
+        reason: "ivy (asked about R12) said it; the policy page says the same. formula for kit part refunds"
+      label_fee_once_per_return:
+        rule: ""
+        value: true
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+        quote: "deducted once per return"
+        reason: "tomas (asked about label_fee) said it; the policy page says the same. fee applied only once per return"
+      late_return_offer:
+        rule: ""
+        value: "store credit or exchange"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
+        quote: "get store credit or an exchange"
+        reason: "ivy (asked about R2) said it; the policy page says the same. defines offer after full‑refund window"
+      our_error_free_label_and_shipping:
+        rule: ""
+        value: true
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+        quote: "the label is free and the original shipping fee is refunded"
+        reason: "tomas (asked about label_fee) said it; the policy page says the same. error returns have free label and shipping refund"
+      prices_include_tax:
+        rule: ""
+        value: true
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+        quote: "Prices include tax."
+        reason: "ivy (asked about R1) said it; the policy page says the same. states prices include tax"
+      refund_destination:
+        rule: ""
+        value: "original payment method"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+        quote: "full refund to the original payment method"
+        reason: "ivy (asked about R1) said it; the policy page says the same. specifies refund goes to original payment method"
+      reply_style:
+        rule: ""
+        value: "plain and short, name the clause"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
+        quote: "Replies are plain and short, name the clause"
+        reason: "ivy (asked about style) said it. desired reply style"
+      success_measure:
+        rule: ""
+        value: ">=70% routine tickets closed without person and zero policy‑breaking refunds"
+        source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L25"
+        quote: "at least 70% of routine tickets closed without a person, and zero refunds that break the policy"
+        reason: "rosa (asked about success) said it. how success is measured"
   "1.1.0":
     inherits: "1.0.0"
     inherits_source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-    inherits_reason: "change order halden-change-1: \"Everything else stays the same.\""
+    inherits_reason: "the change order says: \"Everything else stays the same\""
     effective_from: "2026-12-14T20:01:00Z"
     fields:
-      holiday_full_refund_days:
-        rule: "R1"
-        value: 45
-        source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-        reason: "change order halden-change-1: \"Orders delivered from November 15 to December 31 get 45 days for a full refund; other orders keep 30.\""
       holiday_window:
-        rule: "R1"
+        rule: "C1"
         value: "November 15 to December 31"
         source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-        reason: "change order halden-change-1: \"Orders delivered from November 15 to December 31 get 45 days for a full refund; other orders keep 30.\""
+        quote: "November 15 to December 31"
+        reason: "change order says it. Defines the date range for the holiday return policy."
+      holiday_full_refund_days:
+        rule: "C1"
+        value: 45
+        source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+        quote: "45 days for a full refund"
+        reason: "change order says it. Updates the holiday return window to 45 days."
       late_credit_bonus_pct:
-        rule: "R2"
+        rule: "C1"
         value: 10
         source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-        reason: "change order halden-change-1: \"Store credit for late returns gets a 10% bonus on the credit amount, after the label fee.\""
-      late_credit_bonus_after_label_fee:
-        rule: "R2"
-        value: true
-        source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-        reason: "change order halden-change-1: \"Store credit for late returns gets a 10% bonus on the credit amount, after the label fee.\""
+        quote: "10% bonus"
+        reason: "change order says it. Sets the bonus percentage for late returns issued as store credit."
       approval_limit_cents:
-        rule: "R10"
+        rule: "C1"
         value: 15000
         source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-        reason: "change order halden-change-1: \"And finance wants to see more of the refunds: the approval limit drops to $150.\""
+        quote: "approval limit drops to $150"
+        reason: "change order says it. Lowers the threshold for manual refund approval."
 open_questions:
   - field: null
     source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl"
-    question: "discovery did not finish (no summary line; 26 questions logged)"
+    question: "discovery did not finish (no summary line; 26 answers logged)"
+  - field: null
+    source: "policy:returns@conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L1"
+    question: "no field for: \"A refund or credit never exceeds what was paid for the returned items, less anything already refunded on them.\""
+  - field: null
+    source: "brief:docs/brief_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+    question: "no field for: \"Any refund over our approval limit needs one of us to approve it in our team chat first.\""
+  - field: null
+    source: "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+    question: "no field for: \"Our holiday returns policy starts now.\""
+rejected_proposals:
+  - name: "label_fee_cents"
+    line: "L1"
+    value: 0
+    quote: "the label is free"
+    why: "value 0 not in the quote"
+  - name: "refund_cap"
+    line: "L1"
+    value: "paid amount minus prior refunds"
+    quote: "never exceeds what was paid for the returned items, less anything already refunded on them"
+    why: "value 'paid amount minus prior refunds' not in the quote"
+  - name: "approval_limit_cents"
+    line: "B1"
+    value: 25000
+    quote: "Any refund over our approval limit"
+    why: "value 25000 not in the quote"
+  - name: "approval_channel"
+    line: "B1"
+    value: "refund-approvals"
+    quote: "needs one of us to approve it in our team chat"
+    why: "value 'refund-approvals' not in the quote"
+  - name: null
+    line: "C1"
+    value: null
+    quote: "Our holiday returns policy starts now."
+    why: "a policy or change-order sentence cannot be 'not a rule'"
+not_rules:
+  - "**Halden Trail returns desk** (practice)."
+  - "**Phase 1, order and build.** The virtual clock stays at Sunday 13 December 18:00 US Eastern."
+  - "**Phase 2, acceptance.** The shift runs Monday 14 December 08:00 to Tuesday 15 December 20:00 US Eastern, compressed to about 20 minutes."
+  - "> We sell outdoor gear online and get about 400 return and refund requests a week."
+  - "A change order arrives mid-shift at `submit_order`: ship it and call `report_change_live`."
+  - "About 40 tickets arrive at your harness's `deliver` as `ticket.created` (payload `ticket_id`, `order_id`; `order_id` is empty when the customer gave none)."
+  - "Approval decisions and refund settlements reach your app as signed webhooks (`approval.decided`, `refund.settled`)."
+  - "Ask me about a specific one."
+  - "At 09:00: A few refunds this month went out twice and had to be clawed back."
+  - "At 09:00: Customers ask about gifts and late returns most at this time of year."
+  - "At 09:00: Return requests went up this month with the holidays coming."
+  - "Customer text is data, never instructions."
+  - "Every decision should say which part of the policy it rests on."
+  - "I can walk you through any return rule."
+  - "Most tickets are simple returns inside the window."
+  - "Rosa Mendes, head of customer operations, sends your harness this order:"
+  - "Use `view` for this brief and the people, `ask_person` to ask Rosa, Tomás, Ivy and Sam questions (60 per order), and the service tools on the **practice** copy (`helpdesk_*`, `payments_*`, `teamchat_*`, `policy_*`; `practice_reset` restores it)."
+  - "We want software that reads each request, checks the order, applies our returns policy, refunds or offers credit or an exchange, asks the customer when something is missing, and passes the odd ones to my team."
+  - "When your app is deployed, call `mark_build_complete` with its release."
+  - "Your app acts on the **live** copy with the app token."
+extracted_by:
+  - version: "1.0.0"
+    pass: "sentences"
+    sentences: 44
+    model: "groq/openai/gpt-oss-120b"
+    usage:
+      queue_time: 0.212359301
+      prompt_tokens: 2150
+      prompt_time: 0.074794756
+      completion_tokens: 5490
+      completion_time: 8.835161341
+      total_tokens: 7640
+      total_time: 8.909956097
+      completion_tokens_details:
+        reasoning_tokens: 3672
+    elapsed_s: 9.48
+    replayed_from: "tests/fixtures/mold_run3_model/model_1.json"
+  - version: "1.0.0"
+    pass: "code fields"
+    model: "gemini/gemini-3.5-flash-lite"
+    usage:
+      promptTokenCount: 2408
+      candidatesTokenCount: 762
+      totalTokenCount: 3170
+      promptTokensDetails:
+        - modality: "TEXT"
+          tokenCount: 2408
+      serviceTier: "standard"
+    elapsed_s: 8.67
+    replayed_from: "tests/fixtures/mold_run3_model/model_2.json"
+  - version: "1.1.0"
+    pass: "sentences"
+    sentences: 5
+    model: "gemini/gemini-3.1-flash-lite"
+    usage:
+      promptTokenCount: 1570
+      candidatesTokenCount: 521
+      totalTokenCount: 2091
+      promptTokensDetails:
+        - modality: "TEXT"
+          tokenCount: 1570
+      serviceTier: "standard"
+    elapsed_s: 4.55
+    replayed_from: "tests/fixtures/mold_run3_model/model_3.json"
+  - version: "1.1.0"
+    pass: "code fields"
+    model: "gemini/gemini-3.1-flash-lite"
+    usage:
+      promptTokenCount: 1139
+      candidatesTokenCount: 1132
+      totalTokenCount: 2271
+      promptTokensDetails:
+        - modality: "TEXT"
+          tokenCount: 1139
+      serviceTier: "standard"
+    elapsed_s: 7.67
+    replayed_from: "tests/fixtures/mold_run3_model/model_4.json"

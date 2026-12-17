@@ -1,0 +1,190 @@
+{
+ "note": "Expected Halden mold from run 01a27ed8, produced 17 Dec by the hand-written Halden field spec (commit 70fda14) that the generic builder replaces. The generic builder must reproduce these values.",
+ "versions": {
+  "1.0.0": {
+   "full_refund_days": {
+    "value": 30,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+   },
+   "holiday_full_refund_days": {
+    "value": 30,
+    "source": "DEFAULT"
+   },
+   "late_window_days": {
+    "value": 60,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
+   },
+   "late_credit_bonus_pct": {
+    "value": 0,
+    "source": "DEFAULT"
+   },
+   "label_fee_cents": {
+    "value": 800,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+   },
+   "missing_parts_pct": {
+    "value": 15,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L8"
+   },
+   "defect_days": {
+    "value": 365,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
+   },
+   "approval_limit_cents": {
+    "value": 25000,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
+   },
+   "returns_limit_90d": {
+    "value": 3,
+    "source": "policy:returns@conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L1"
+   },
+   "delivery_day_is_day_0": {
+    "value": true,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+   },
+   "prices_include_tax": {
+    "value": true,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+   },
+   "full_refund_condition": {
+    "value": "Unused items in original condition",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+   },
+   "refund_destination": {
+    "value": "original payment method",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L2"
+   },
+   "late_return_offer": {
+    "value": "store credit or an exchange",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
+   },
+   "after_late_window": {
+    "value": "no return unless R3 applies",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L3"
+   },
+   "defect_first_action": {
+    "value": "Offer a replacement first; if it is out of stock or declined, refund the item in full",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
+   },
+   "defect_covers_worn_items": {
+    "value": true,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L4"
+   },
+   "partial_defect": {
+    "value": "replace the whole line first (R3)",
+    "source": "DEFAULT"
+   },
+   "final_sale_returnable": {
+    "value": "cannot be returned unless defective",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L5"
+   },
+   "our_error_cases": {
+    "value": [
+     "wrong item",
+     "damaged on arrival",
+     "defective"
+    ],
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+   },
+   "our_error_free_label_and_shipping": {
+    "value": true,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+   },
+   "label_fee_once_per_return": {
+    "value": true,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L19"
+   },
+   "restocking_fee_cents": {
+    "value": 0,
+    "source": "DEFAULT"
+   },
+   "refund_cap": {
+    "value": "what was paid for the returned items, less anything already refunded on them",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L22"
+   },
+   "gift_recipient_gets": {
+    "value": "store credit only",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L9"
+   },
+   "identification_needed": {
+    "value": "an order number or an email that matches the order",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
+   },
+   "identification_missing_action": {
+    "value": "ask the customer and take no other action",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L10"
+   },
+   "approval_channel": {
+    "value": "refund-approvals",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
+   },
+   "approval_exactly_at_limit_waits": {
+    "value": false,
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L17"
+   },
+   "to_person_triggers": {
+    "value": [
+     "An injury or safety incident",
+     "a legal threat",
+     "an open payment dispute",
+     "more than 3 returns by the same customer in the last 90 days"
+    ],
+    "source": "policy:returns@conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L1"
+   },
+   "kit_part_refund": {
+    "value": "kit price × part list price ÷ the sum of the kit's list prices",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L13"
+   },
+   "reply_style": {
+    "value": "plain and short, name the clause",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
+   },
+   "reply_signature": {
+    "value": "Halden Trail Support",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
+   },
+   "success_measure": {
+    "value": "at least 70% of routine tickets closed without a person, and zero refunds that break the policy",
+    "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L25"
+   },
+   "retry_on_503": {
+    "value": "retry after 1, 2, 4, 8 s with the same idempotency key",
+    "source": "DEFAULT"
+   },
+   "duplicates": {
+    "value": "dedupe deliver on request_id, webhooks on webhook-id and approval_id",
+    "source": "DEFAULT"
+   },
+   "idempotency_key": {
+    "value": "{run_id}:{ticket_id}:{line_id}:{action}",
+    "source": "DEFAULT"
+   },
+   "money_unit": {
+    "value": "integer US cents",
+    "source": "DEFAULT"
+   }
+  },
+  "1.1.0": {
+   "holiday_full_refund_days": {
+    "value": 45,
+    "source": "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+   },
+   "holiday_window": {
+    "value": "November 15 to December 31",
+    "source": "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+   },
+   "late_credit_bonus_pct": {
+    "value": 10,
+    "source": "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+   },
+   "late_credit_bonus_after_label_fee": {
+    "value": true,
+    "source": "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+   },
+   "approval_limit_cents": {
+    "value": 15000,
+    "source": "change_order:docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
+   }
+  }
+ }
+}

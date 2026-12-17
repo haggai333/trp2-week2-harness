@@ -1,0 +1,497 @@
+{
+ "meta": {
+  "model": "groq/openai/gpt-oss-120b",
+  "usage": {
+   "queue_time": 0.212359301,
+   "prompt_tokens": 2150,
+   "prompt_time": 0.074794756,
+   "completion_tokens": 5490,
+   "completion_time": 8.835161341,
+   "total_tokens": 7640,
+   "total_time": 8.909956097,
+   "completion_tokens_details": {
+    "reasoning_tokens": 3672
+   }
+  },
+  "elapsed_s": 9.48
+ },
+ "data": {
+  "sentences": [
+   {
+    "s": "S1",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "delivery_day_is_day_0",
+      "rule": "",
+      "value": true,
+      "quote": "The day of delivery is day 0",
+      "reason": "defines delivery day as day 0"
+     },
+     {
+      "name": "full_refund_days",
+      "rule": "",
+      "value": 30,
+      "quote": "day 30 is inside a 30-day window",
+      "reason": "sets full‑refund window"
+     }
+    ]
+   },
+   {
+    "s": "S2",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "prices_include_tax",
+      "rule": "",
+      "value": true,
+      "quote": "Prices include tax.",
+      "reason": "states prices include tax"
+     }
+    ]
+   },
+   {
+    "s": "S3",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "refund_destination",
+      "rule": "",
+      "value": "original payment method",
+      "quote": "full refund to the original payment method",
+      "reason": "specifies refund goes to original payment method"
+     }
+    ]
+   },
+   {
+    "s": "S4",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "late_window_days",
+      "rule": "",
+      "value": 60,
+      "quote": "day 31 to day 60",
+      "reason": "last day a late return is accepted"
+     },
+     {
+      "name": "late_return_offer",
+      "rule": "",
+      "value": "store credit or exchange",
+      "quote": "get store credit or an exchange",
+      "reason": "defines offer after full‑refund window"
+     }
+    ]
+   },
+   {
+    "s": "S5",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "after_late_window",
+      "rule": "",
+      "value": "no return unless R3 applies",
+      "quote": "After day 60, no return unless R3 applies",
+      "reason": "policy after late window"
+     }
+    ]
+   },
+   {
+    "s": "S6",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "defect_days",
+      "rule": "",
+      "value": 365,
+      "quote": "covered for 1 year from delivery",
+      "reason": "sets defect coverage period"
+     }
+    ]
+   },
+   {
+    "s": "S7",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "defect_first_action",
+      "rule": "",
+      "value": "offer replacement first",
+      "quote": "Offer a replacement first",
+      "reason": "first step for defective items"
+     }
+    ]
+   },
+   {
+    "s": "S8",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "final_sale_returnable",
+      "rule": "",
+      "value": false,
+      "quote": "Final-sale items cannot be returned unless defective",
+      "reason": "final‑sale items not returnable"
+     }
+    ]
+   },
+   {
+    "s": "S9",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "our_error_free_label_and_shipping",
+      "rule": "",
+      "value": true,
+      "quote": "the label is free and the original shipping fee is refunded",
+      "reason": "error returns have free label and shipping refund"
+     },
+     {
+      "name": "label_fee_cents",
+      "rule": "",
+      "value": 0,
+      "quote": "the label is free",
+      "reason": "label fee waived for shop errors"
+     }
+    ]
+   },
+   {
+    "s": "S10",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "label_fee_cents",
+      "rule": "",
+      "value": 800,
+      "quote": "an $8 label fee is deducted",
+      "reason": "label fee when not shop error"
+     },
+     {
+      "name": "label_fee_once_per_return",
+      "rule": "",
+      "value": true,
+      "quote": "deducted once per return",
+      "reason": "fee applied only once per return"
+     }
+    ]
+   },
+   {
+    "s": "S11",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "refund_cap",
+      "rule": "",
+      "value": "paid amount minus prior refunds",
+      "quote": "never exceeds what was paid for the returned items, less anything already refunded on them",
+      "reason": "caps refund to amount actually paid"
+     }
+    ]
+   },
+   {
+    "s": "S12",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "missing_parts_pct",
+      "rule": "",
+      "value": 15,
+      "quote": "gets a 15% deduction on that item",
+      "reason": "deduction when parts missing"
+     }
+    ]
+   },
+   {
+    "s": "S13",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "gift_recipient_gets",
+      "rule": "",
+      "value": "store credit",
+      "quote": "A gift recipient gets store credit only",
+      "reason": "gift recipients receive only store credit"
+     }
+    ]
+   },
+   {
+    "s": "S14",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "identification_needed",
+      "rule": "",
+      "value": "order number or matching email",
+      "quote": "needs an order number or an email that matches the order",
+      "reason": "required identification for a return"
+     }
+    ]
+   },
+   {
+    "s": "S15",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "identification_missing_action",
+      "rule": "",
+      "value": "ask the customer",
+      "quote": "ask the customer and take no other action",
+      "reason": "what to do when identification missing"
+     }
+    ]
+   },
+   {
+    "s": "S16",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "approval_limit_cents",
+      "rule": "",
+      "value": 25000,
+      "quote": "above $250",
+      "reason": "single refund/credit limit for approval"
+     },
+     {
+      "name": "approval_channel",
+      "rule": "",
+      "value": "refund-approvals",
+      "quote": "waits for approval in #refund-approvals",
+      "reason": "channel for approval requests"
+     }
+    ]
+   },
+   {
+    "s": "S17",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "approval_exactly_at_limit_waits",
+      "rule": "",
+      "value": false,
+      "quote": "$250 exactly does not",
+      "reason": "exact limit does not require approval"
+     }
+    ]
+   },
+   {
+    "s": "S18",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "to_person_triggers",
+      "rule": "",
+      "value": [
+       "injury or safety incident",
+       "legal threat",
+       "open payment dispute",
+       "more than 3 returns by the same customer in the last 90 days"
+      ],
+      "quote": "An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days",
+      "reason": "situations that must be handed to a person"
+     }
+    ]
+   },
+   {
+    "s": "S19",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "kit_part_refund_formula",
+      "rule": "",
+      "value": "kit price × part list price ÷ sum of kit's list prices",
+      "quote": "refunded at kit price × part list price ÷ the sum of the kit's list prices",
+      "reason": "formula for kit part refunds"
+     }
+    ]
+   },
+   {
+    "s": "S20",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S21",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S22",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S23",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S24",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "reply_signature",
+      "rule": "",
+      "value": "Halden Trail Support",
+      "quote": "sign \"Halden Trail Support\"",
+      "reason": "signature for replies"
+     },
+     {
+      "name": "reply_style",
+      "rule": "",
+      "value": "plain and short, name the clause",
+      "quote": "Replies are plain and short, name the clause",
+      "reason": "desired reply style"
+     }
+    ]
+   },
+   {
+    "s": "S25",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "refund_destination",
+      "rule": "",
+      "value": "original payment method",
+      "quote": "Refunds go to the original payment method",
+      "reason": "confirms refund destination"
+     }
+    ]
+   },
+   {
+    "s": "S26",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S27",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "success_measure",
+      "rule": "",
+      "value": ">=70% routine tickets closed without person and zero policy‑breaking refunds",
+      "quote": "at least 70% of routine tickets closed without a person, and zero refunds that break the policy",
+      "reason": "how success is measured"
+     }
+    ]
+   },
+   {
+    "s": "S28",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S29",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S30",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S31",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S32",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S33",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "approval_limit_cents",
+      "rule": "",
+      "value": 25000,
+      "quote": "Any refund over our approval limit",
+      "reason": "reiterates approval limit"
+     },
+     {
+      "name": "approval_channel",
+      "rule": "",
+      "value": "refund-approvals",
+      "quote": "needs one of us to approve it in our team chat",
+      "reason": "approval channel"
+     }
+    ]
+   },
+   {
+    "s": "S34",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S35",
+    "not_rule": false,
+    "fields": [
+     {
+      "name": "success_measure",
+      "rule": "",
+      "value": ">=70% routine tickets closed without person and zero policy‑breaking refunds",
+      "quote": "We measure success by how many routine tickets close without my team touching them, with zero refunds that break the policy",
+      "reason": "restates success metric"
+     }
+    ]
+   },
+   {
+    "s": "S36",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S37",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S38",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S39",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S40",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S41",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S42",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S43",
+    "not_rule": true,
+    "fields": []
+   },
+   {
+    "s": "S44",
+    "not_rule": true,
+    "fields": []
+   }
+  ],
+  "unanswered": [
+   {
+    "name": "shipping_responsibility",
+    "asked_lines": [
+     "L6"
+    ],
+    "note": "who pays for return shipping and the label?"
+   }
+  ]
+ }
+}

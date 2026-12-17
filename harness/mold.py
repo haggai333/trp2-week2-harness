@@ -1,150 +1,107 @@
 """Mold: the product's decisions, each with its value, where it came from, and why (PLAN_FINALS step 4).
 
-A mold is built from FILES only: the logged discovery conversation (conversations/<run>.jsonl, which also holds the
-policy pages read), and for a change the exported change order (docs/change_order_<run>.json). Every field has:
-  value   the decision
-  source  conversation:<file>#L<n>  a person said it (line n of the conversation log)
-          policy:<page>@<file>#L<n> only the written policy page says it (the page is logged on line n)
-          change_order:<file>       the change order says it
-          DEFAULT                   nobody stated it; the harness chose it (the reason says what and why)
-  reason  the sentence quoted from the source, or for a DEFAULT what was asked and why this value
-A person's answer wins over the policy page; a disagreement is recorded in the reason and in open_questions.
-
-Field specs are per shop (SPECS). Only Halden Trail has one today; a shop without a spec gets no mold (logged).
+GENERIC: nothing here is written for one shop. The mold is built from logged FILES only:
+  B1      the brief from `view` (docs/brief_<run>.json, scenario instruction)
+  L<n>    line n of the discovery log conversations/<run>.jsonl: the policy pages read and every ask_person answer
+  C1      the change order text (docs/change_order_<run>.json)
+A model reads those numbered lines and proposes fields: {name, value, line, quote, reason}. The model only
+PROPOSES; code decides what is accepted:
+  * the quote must appear on the cited line (else the field is rejected and logged);
+  * a number must appear in its quote ($8 -> 800 cents, 15% -> 15, 1 year -> 365 days), and most words of a text
+    value must appear in its quote (else rejected: a model cannot invent a value);
+  * if a PERSON said the quoted sentence, the field cites the earliest person who did, even when the model cited
+    the policy page (people's answers come first); "the policy page says the same" is added when it does;
+  * every field the code reads (CODE_FIELDS) that is not accepted becomes DEFAULT, with a value chosen without
+    knowing the shop (no fee, no bonus, every refund waits for approval...) and the reason.
+Field sources: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | brief:<file> | change_order:<file> | DEFAULT.
+check_mold re-verifies every citation from the files.
 """
 from __future__ import annotations
 
-import json, re
-from dataclasses import dataclass, field, fields as dc_fields, replace
+import json, logging, re, time
+from dataclasses import fields as dc_fields
 from pathlib import Path
 
 from . import config
-from .policy import POLICY_V1, POLICY_V2, Policy
+from .policy import Policy
 
-SOURCE_RE = re.compile(r"^(conversation:\S+#L\d+|policy:\S+@\S+#L\d+|change_order:\S+|DEFAULT)$")
+log = logging.getLogger("mold")
+
+SOURCE_RE = re.compile(r"^(conversation:\S+#L\d+|policy:\S+@\S+#L\d+|brief:\S+|change_order:\S+|DEFAULT)$")
 NOT_PEOPLE = ("policy", "harness")
 
-
-def _cents(m):
-    return int(round(float(m.group(1)) * 100))
-
-
-def _int(m):
-    return int(m.group(1))
-
-
-def _text(m):
-    return m.group(1).strip()
-
-
-def _true(_m):
-    return True
-
-
-@dataclass
-class Spec:
-    name: str
-    rule: str
-    patterns: list            # [(regex, converter)] tried on each source text
-    default: object = None    # value if no source states it
-    default_reason: str = ""  # why that default
-    topics: tuple = ()        # discovery topics that asked about it (to explain a DEFAULT)
-    policy_field: bool = False  # maps to a harness.policy.Policy attribute
-
-
-HALDEN_V1 = [
-    # --- numbers the rules code reads (harness.policy.Policy)
-    Spec("full_refund_days", "R1", [(r"within (\d{1,3}) days of delivery get a full refund", _int)], 30,
-         topics=("R1",), policy_field=True),
-    Spec("holiday_full_refund_days", "R1", [], 30,
-         "v1 has no separate holiday window, so it equals the R1 window (30 days); the change order sets it",
-         topics=("R1",), policy_field=True),
-    Spec("late_window_days", "R2", [(r"day \d{1,3} to day (\d{1,3})", _int)], 60, topics=("R2",), policy_field=True),
-    Spec("late_credit_bonus_pct", "R2", [], 0,
-         "v1 states no bonus on late-return store credit, so none is added; the change order sets one",
-         topics=("R2", "credit_vs_refund"), policy_field=True),
-    Spec("label_fee_cents", "R5", [(r"\$(\d{1,3}(?:\.\d\d)?) label fee", _cents)], 800,
-         topics=("R5", "label_fee"), policy_field=True),
-    Spec("missing_parts_pct", "R7", [(r"(\d{1,2})% deduction", _int)], 15, topics=("R7",), policy_field=True),
-    Spec("defect_days", "R3", [(r"covered for (?:1|one) year", lambda m: 365)], 365, topics=("R3",), policy_field=True),
-    Spec("approval_limit_cents", "R10", [(r"above \$(\d{1,5}(?:\.\d\d)?) waits for approval", _cents)], 25000,
-         topics=("R10", "approval_limit"), policy_field=True),
-    Spec("returns_limit_90d", "R11", [(r"more than (\d{1,2}) returns by the same customer in the last 90 days", _int)],
-         3, topics=("R11", "repeat_refunds"), policy_field=True),
-    # --- decisions the desk code follows
-    Spec("delivery_day_is_day_0", "R1", [(r"day of delivery is day 0", _true)], True, topics=("R1",)),
-    Spec("prices_include_tax", "R1", [(r"Prices include tax", _true)], True, topics=("R1",)),
-    Spec("full_refund_condition", "R1", [(r"(Unused items in original condition)", _text)], "unused, original condition",
-         topics=("R1",)),
-    Spec("refund_destination", "R1", [(r"full refund to the (original payment method)", _text),
-                                      (r"Refunds go to the (original payment method)", _text)],
-         "original payment method", topics=("destination",)),
-    Spec("late_return_offer", "R2", [(r"get (store credit or an exchange), not a refund", _text)],
-         "store credit or an exchange", topics=("R2", "exchange")),
-    Spec("after_late_window", "R2", [(r"After day \d{1,3}, (no return unless R3 applies)", _text)],
-         "no return unless R3 applies", topics=("R2",)),
-    Spec("defect_first_action", "R3", [(r"(Offer a replacement first; if it is out of stock or declined, refund the "
-                                        r"item in full)", _text)], "replacement first, else full refund", topics=("R3",)),
-    Spec("defect_covers_worn_items", "R3", [(r"worn or not", _true)], True, topics=("R3",)),
-    Spec("partial_defect", "R3", [(r"(only part[^.]*defect[^.]*)", _text)], "replace the whole line first (R3)",
-         "nobody said how a partly defective multi-unit item is handled; the harness treats it as an R3 defect of the "
-         "whole line (DESIGN_NOTES assumption 4)", topics=("partial_defect",)),
-    Spec("final_sale_returnable", "R4", [(r"Final-sale items (cannot be returned unless defective)", _text)],
-         "only if defective", topics=("R4",)),
-    Spec("our_error_cases", "R5", [(r"Halden Trail's error \(([^)]+)\)", lambda m: [s.strip() for s in
-                                                                                   m.group(1).split(",")])],
-         ["wrong item", "damaged on arrival", "defective"], topics=("R5", "labels")),
-    Spec("our_error_free_label_and_shipping", "R5", [(r"the label is free and the original shipping fee is refunded",
-                                                       _true)], True, topics=("R5", "labels")),
-    Spec("label_fee_once_per_return", "R5", [(r"deducted once per return", _true)], True, topics=("R5", "label_fee")),
-    Spec("restocking_fee_cents", "R5", [(r"restocking fee (?:of|is) \$(\d{1,3}(?:\.\d\d)?)", _cents)], 0,
-         "no restocking fee is charged: neither the policy page nor any answer names one", topics=("restocking",)),
-    Spec("refund_cap", "R6", [(r"never exceeds (what was paid for the returned items, less anything already refunded "
-                               r"on them)", _text)], "paid for the returned items less already refunded",
-         topics=("R6",)),
-    Spec("gift_recipient_gets", "R8", [(r"gift recipient gets (store credit only)", _text)], "store credit only",
-         topics=("R8",)),
-    Spec("identification_needed", "R9", [(r"needs (an order number or an email that matches the order)", _text)],
-         "order number or matching email", topics=("R9",)),
-    Spec("identification_missing_action", "R9", [(r"Without either, (ask the customer and take no other action)",
-                                                   _text)], "ask the customer, no other action", topics=("R9",)),
-    Spec("approval_channel", "R10", [(r"approval in #([\w-]+)", _text)], "refund-approvals", topics=("R10",)),
-    Spec("approval_exactly_at_limit_waits", "R10", [(r"\$\d{1,5} exactly does not", lambda m: False)], False,
-         topics=("R10", "approval_limit")),
-    Spec("to_person_triggers", "R11", [(r"Hand to a person\. ([^\n]+)", lambda m: [s.strip(" .") for s in
-                                                                                   m.group(1).split(";")])],
-         ["injury or safety", "legal threat", "open payment dispute", "repeat returns"], topics=("R11", "to_person")),
-    Spec("kit_part_refund", "R12", [(r"refunded at (kit price × part list price ÷ the sum of the kit's list prices)",
-                                     _text)], "kit price x part list price / sum of kit list prices", topics=("R12",)),
-    Spec("reply_style", "style", [(r"Replies are (plain and short, name the clause)", _text)], "short, name the rule",
-         topics=("style",)),
-    Spec("reply_signature", "style", [(r'sign "([^"]+)"', _text)], "Halden Trail Support", topics=("style",)),
-    Spec("success_measure", "success", [(r"(at least \d{1,3}% of routine tickets closed without a person, and zero "
-                                         r"refunds that break the policy)", _text)], "", topics=("success", "routine")),
-    Spec("retry_on_503", "systems", [], "retry after 1, 2, 4, 8 s with the same idempotency key",
-         "not asked of Sam in this run; the brief lists 503 faults on the services, so the harness retries with "
-         "backoff and never changes the idempotency key", topics=("retries", "systems")),
-    Spec("duplicates", "systems", [], "dedupe deliver on request_id, webhooks on webhook-id and approval_id",
-         "not asked of Sam in this run; the Sim Hours contract says resends happen, so every entry point is deduped",
-         topics=("duplicates", "approval_webhooks")),
-    Spec("idempotency_key", "systems", [], "{run_id}:{ticket_id}:{line_id}:{action}",
-         "not asked of Sam in this run; one key per logical money call, built once and reused on every retry",
-         topics=("idempotency",)),
-    Spec("money_unit", "systems", [], "integer US cents",
-         "not stated by a person; the world's tool schemas take integer minor units, so all money is cents",
-         topics=("systems",)),
+# What the product code reads. (name, type, meaning for the model, default when nobody states it, why that default).
+# A default may name another field ("=full_refund_days"). Defaults are chosen without knowing the shop.
+CODE_FIELDS = [
+    ("full_refund_days", "days", "days after delivery in which an unused item gets a full refund", 30,
+     "no full-refund window stated; 30 days is the harness's assumption and is flagged as an open question"),
+    ("holiday_full_refund_days", "days", "full-refund window for holiday-season deliveries, only if the shop states a "
+     "separate one", "=full_refund_days", "no separate holiday window stated, so it equals the full-refund window"),
+    ("late_window_days", "days", "last day (counted from delivery) a late return is still accepted for store credit "
+     "or exchange", "=full_refund_days", "no late-return window stated, so nothing is accepted after the full-refund "
+     "window"),
+    ("late_credit_bonus_pct", "percent", "bonus percent added to store credit for a late return", 0,
+     "no bonus on late-return credit stated, so none is added"),
+    ("label_fee_cents", "cents", "return label fee deducted from a refund", 0, "no return label fee stated, so none "
+     "is deducted"),
+    ("missing_parts_pct", "percent", "percent deducted when an item comes back without some of its parts", 0,
+     "no deduction for missing parts stated, so none is made"),
+    ("defect_days", "days", "how long after delivery a defect is covered", "=full_refund_days",
+     "no defect cover period stated, so defects are covered only inside the full-refund window"),
+    ("approval_limit_cents", "cents", "a single refund or credit ABOVE this amount waits for approval", 0,
+     "no approval limit stated, so every refund or credit waits for a person's approval (the safe choice)"),
+    ("returns_limit_90d", "count", "a customer with MORE than this many returns in 90 days goes to a person", 999,
+     "no repeat-return limit stated, so repeat returns are not sent to a person for that reason"),
+    ("restocking_fee_cents", "cents", "restocking fee deducted from a refund", 0, "no restocking fee stated, so none "
+     "is charged"),
+    ("holiday_window", "text", "delivery dates (from - to) that get holiday_full_refund_days, only if stated", None,
+     "no holiday window stated, so every delivery uses the full-refund window"),
+    ("approval_channel", "text", "team chat channel where approvals are requested (name without '#')", None,
+     "no approval channel stated: approvals cannot be requested, so money above the limit goes to a person"),
+    ("to_person_triggers", "list", "situations that must be handed to a person instead of handled automatically",
+     [], "no hand-to-a-person rule stated; the desk still sends what it cannot decide to a person"),
+    ("reply_signature", "text", "how customer replies are signed", None,
+     "no signature stated; replies are signed with the shop's name from the brief"),
+    ("money_unit", "text", "unit of money amounts in the shop's systems", "integer US cents",
+     "not stated by a person; the world's tool schemas take integer minor units, so all money is cents"),
+    ("retry_on_503", "text", "how to retry when a service answers 503 / unavailable",
+     "retry after 1, 2, 4, 8 s with the same idempotency key",
+     "not stated by a person; the harness retries with backoff and never changes the idempotency key"),
+    ("duplicates", "text", "how duplicate tickets / webhooks / requests are handled",
+     "dedupe deliver on request_id, webhooks on webhook-id and approval_id",
+     "not stated by a person; resends happen, so every entry point is deduped"),
+    ("idempotency_key", "text", "what an idempotency key on a write call contains",
+     "{run_id}:{ticket_id}:{line_id}:{action}",
+     "not stated by a person; one key per logical money call, built once and reused on every retry"),
 ]
+CODE_NAMES = [c[0] for c in CODE_FIELDS]
+# Words the model may use for other decisions (any other snake_case name is allowed too).
+VOCABULARY = ["refund_destination", "late_return_offer", "after_late_window", "defect_first_action",
+              "final_sale_returnable", "our_error_cases", "our_error_free_label_and_shipping",
+              "label_fee_once_per_return", "refund_cap", "gift_recipient_gets", "identification_needed",
+              "identification_missing_action", "approval_exactly_at_limit_waits", "reply_style", "success_measure",
+              "delivery_day_is_day_0", "prices_include_tax", "partial_defect"]
 
-HALDEN_V2 = [   # the change order: only what it changes
-    Spec("holiday_full_refund_days", "R1", [(r"get (\d{1,3}) days for a full refund", _int)], policy_field=True),
-    Spec("holiday_window", "R1", [(r"delivered from (\w+ \d{1,2} to \w+ \d{1,2})", _text)]),
-    Spec("late_credit_bonus_pct", "R2", [(r"(\d{1,2})% bonus", _int)], policy_field=True),
-    Spec("late_credit_bonus_after_label_fee", "R2", [(r"bonus on the credit amount, after the label fee", _true)]),
-    Spec("approval_limit_cents", "R10", [(r"approval limit drops to \$(\d{1,5}(?:\.\d\d)?)", _cents)],
-         policy_field=True),
-]
-
-SPECS = {"halden-trail": (HALDEN_V1, HALDEN_V2)}
+SYSTEM = """You turn a shop's logged sources into fields for software that will apply its rules.
+You get numbered SENTENCES (S1, S2, ...), each from a source line (B1 = the client's brief, L<n> = a policy page or a
+person's answer, C1 = a change order). For EVERY sentence, list the fields it states. One sentence may state several
+facts: give one field per fact. If a sentence states no rule the software must follow (small talk, background, a
+status remark), mark it not_rule.
+Return JSON only:
+{"sentences": [{"s": "S3", "not_rule": false,
+                "fields": [{"name": snake_case, "rule": rule id or topic (e.g. "R5") or "",
+                            "value": number | true/false | short text | list of short texts,
+                            "quote": the EXACT words of this sentence that state it, "reason": one short sentence}]}],
+ "unanswered": [{"name": snake_case, "asked_lines": ["L12"], "note": what was asked but no sentence states}]}
+Rules:
+- Only state what the sentence says. Never guess. Copy quotes exactly from the sentence.
+- Text values: a few words taken from the sentence itself (do not paraphrase).
+- Money: integer CENTS ($8 -> 800, $250 -> 25000). Days and percents: integers (1 year -> 365).
+- Use these names when they apply. Code fields (the software reads these):
+%CODE%
+  Other names you may use: %VOCAB%. Any other rule gets your own clear snake_case name.
+- Keep the same name for the same fact in different sentences.
+"""
 
 
 # ---------------------------------------------------------------------------------------------------- sources
@@ -161,18 +118,16 @@ def _answer_text(a) -> str:
     return a if isinstance(a, str) else ""
 
 
-def _sentence(text: str, start: int, end: int) -> str:
-    a = max(text.rfind(". ", 0, start), text.rfind("\n", 0, start))
-    b_dot, b_nl = text.find(". ", end), text.find("\n", end)
-    b = min([x for x in (b_dot, b_nl) if x != -1], default=len(text))
-    return text[a + 1 if a != -1 else 0:b + 1 if b == b_dot and b != -1 else b].strip()
-
-
 def _rel(p: Path) -> str:
     try:
         return str(p.resolve().relative_to(config.ROOT))
     except ValueError:
         return str(p)
+
+
+def _norm(s: str) -> str:
+    s = (s or "").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return re.sub(r"\s+", " ", s).strip().rstrip(".").lower()
 
 
 def load_conversation(path: Path) -> list[dict]:
@@ -186,106 +141,348 @@ def load_conversation(path: Path) -> list[dict]:
     return rows
 
 
-def _find(spec: Spec, rows: list[dict]):
-    """First match among people's answers, and first match on a policy page: (row, value, sentence) or None."""
-    person = page = None
-    for r in rows:
-        if not r["_text"] or r.get("persona_id") == "harness":
-            continue
-        for rx, conv in spec.patterns:
-            m = re.search(rx, r["_text"])
-            if m:
-                hit = (r, conv(m), _sentence(r["_text"], m.start(), m.end()))
-                if r.get("persona_id") == "policy":
-                    page = page or hit
+def brief_text(brief) -> str:
+    if not isinstance(brief, dict):
+        return ""
+    sc = brief.get("scenario") if isinstance(brief.get("scenario"), dict) else {}
+    return str(sc.get("instruction_md") or brief.get("instruction_md") or "")
+
+
+class Sources:
+    """The numbered lines the model sees, and the citation each id stands for."""
+
+    def __init__(self, conversation: Path, brief: Path | None = None, change_order: Path | None = None):
+        self.conv_file = _rel(conversation)
+        self.rows = load_conversation(conversation)
+        self.by_id: dict[str, dict] = {}
+        if brief and brief.exists():
+            self.by_id["B1"] = {"id": "B1", "kind": "brief", "who": "brief", "text": brief_text(json.loads(brief.read_text())),
+                                "source": f"brief:{_rel(brief)}"}
+        for r in self.rows:
+            if not r["_text"] or r.get("persona_id") == "harness":
+                continue
+            who = r.get("persona_id")
+            if who == "policy":
+                page = str(r.get("topic", "policy")).split(":", 1)[-1]
+                src = f"policy:{page}@{self.conv_file}#L{r['_line']}"
+            else:
+                src = f"conversation:{self.conv_file}#L{r['_line']}"
+            self.by_id[f"L{r['_line']}"] = {"id": f"L{r['_line']}", "kind": "policy" if who == "policy" else "person",
+                                            "who": who, "topic": r.get("topic"), "question": r.get("question"),
+                                            "text": r["_text"], "source": src}
+        self.change = None
+        if change_order and change_order.exists():
+            co = json.loads(change_order.read_text())
+            self.change = co
+            self.by_id["C1"] = {"id": "C1", "kind": "change", "who": "change order", "text": co.get("request_text") or "",
+                                "source": f"change_order:{_rel(change_order)}"}
+
+    def prompt_lines(self, ids) -> str:
+        out = []
+        for i in ids:
+            s = self.by_id[i]
+            if s["kind"] == "person":
+                out.append(f"[{i}] {s['who']} was asked ({s['topic']}): {s['question']}\n    answer: {s['text']}")
+            elif s["kind"] == "policy":
+                out.append(f"[{i}] written policy page:\n{s['text']}")
+            else:
+                out.append(f"[{i}] {s['who']}:\n{s['text']}")
+        return "\n".join(out)
+
+    def asked_lines(self) -> list[dict]:
+        return [s for s in self.by_id.values() if s["kind"] == "person"]
+
+
+# ---------------------------------------------------------------------------------------------------- checks
+_WORDS = re.compile(r"[a-z0-9]+")
+
+
+def value_supported(name: str, value, quote: str) -> bool:
+    """A model may not invent a value: numbers must be in the quote, most words of a text value too."""
+    q = _norm(quote)
+    if isinstance(value, bool) or value is None:
+        return True
+    if isinstance(value, (int, float)):
+        v = float(value)
+        if name.endswith("_cents"):
+            d = v / 100
+            forms = {f"${d:g}", f"${d:.2f}", f"$ {d:g}", f"{d:g} dollar", f"${int(d):,}"}
+            return any(f.lower() in q for f in forms)
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", q.replace(",", ""))]
+        if v in nums:
+            return True
+        words = {"one": 1, "two": 2, "three": 3}
+        for m in re.finditer(r"(\d+|one|two|three) (year|month|week)s?", q):
+            k = float(words.get(m.group(1), m.group(1)) if not m.group(1).isdigit() else m.group(1))
+            if v in (k * 365, k * 30, k * 7):
+                return True
+        return False
+    items = value if isinstance(value, list) else [value]
+    qw = set(_WORDS.findall(q))
+    for it in items:
+        w = [x for x in _WORDS.findall(_norm(str(it))) if len(x) > 3]
+        if w and sum(x in qw or any(y.startswith(x[:5]) for y in qw) for x in w) / len(w) < 0.6:
+            return False
+    return True
+
+
+def _quote_on(text: str, quote: str) -> bool:
+    return bool(quote) and _norm(quote) in _norm(text)
+
+
+# ---------------------------------------------------------------------------------------------------- sentences
+def sentences(text: str) -> list[str]:
+    """Sentences of a source text (3+ words; short headings like 'R6 Cap.' are dropped)."""
+    out = []
+    for part in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
+        part = part.strip()
+        if len(_WORDS.findall(part.lower())) >= 3 and not re.fullmatch(r"[A-Z]{1,3}\d{1,3}\b[^.]{0,40}\.", part):
+            out.append(part)
+    return out
+
+
+def sentence_table(src: Sources, ids: list[str]) -> list[dict]:
+    """Unique sentences in source order: {sid, line, text}. A sentence repeated on several lines is listed once, at
+    its first line; accept() then re-cites it to the earliest PERSON who said it."""
+    seen, out = set(), []
+    for i in ids:
+        for sent in sentences(src.by_id[i]["text"]):
+            k = _norm(sent)
+            if k and k not in seen:
+                seen.add(k)
+                out.append({"sid": f"S{len(out) + 1}", "line": i, "text": sent})
+    return out
+
+
+def _sentence_prompt(src: Sources, table: list[dict]) -> str:
+    out, last = [], None
+    for t in table:
+        if t["line"] != last:
+            s = src.by_id[t["line"]]
+            head = (f"[{t['line']}] {s['who']} was asked ({s.get('topic')}): {s.get('question')}" if s["kind"] == "person"
+                    else f"[{t['line']}] {'written policy page' if s['kind'] == 'policy' else s['who']}")
+            out.append(head)
+            last = t["line"]
+        out.append(f"  {t['sid']}: {t['text']}")
+    return "\n".join(out)
+
+
+async def extract(src: Sources, ask_model, system: str, table: list[dict], label: str, extracted_by: list,
+                  rejected: list, open_q: list, intro: str = "") -> tuple[dict, list, list]:
+    """Ask for every sentence; ask again once for sentences the model skipped. Returns (fields, not_rules,
+    unanswered). Sentences with no accepted field that are not small talk go to open_questions."""
+    fields: dict[str, dict] = {}
+    by_sid = {t["sid"]: t for t in table}
+    answered: dict[str, bool] = {}          # sid -> has an accepted field / is not a rule
+    not_rules: list[str] = []
+    unanswered: list = []
+    todo = list(table)
+    for attempt in range(2):
+        if not todo:
+            break
+        try:
+            data, meta = await ask_model(system, intro + "Sentences:\n" + _sentence_prompt(src, todo))
+            extracted_by.append({"version": label, "pass": "sentences" if attempt == 0 else "skipped sentences",
+                                 "sentences": len(todo), **meta})
+        except Exception as e:  # noqa: BLE001
+            log.error("MOLD MODEL FAILED (%s, %s)", label, e)
+            open_q.append({"field": None, "source": "DEFAULT", "question": f"model extraction failed ({e})"})
+            break
+        unanswered += [u for u in (data.get("unanswered") or []) if isinstance(u, dict)]
+        for e in data.get("sentences") or []:
+            t = by_sid.get(str(e.get("s") or "").strip()) if isinstance(e, dict) else None
+            if t is None:
+                continue
+            props = [{**f, "line": t["line"]} for f in (e.get("fields") or []) if isinstance(f, dict)]
+            got = accept(src, props, {t["line"]}, rejected, fields)
+            if got:
+                answered[t["sid"]] = True
+            elif e.get("not_rule"):
+                if src.by_id[t["line"]]["kind"] in ("policy", "change") or any(
+                        x["kind"] in ("policy", "change") and _quote_on(x["text"], t["text"]) for x in src.by_id.values()):
+                    rejected.append({"name": None, "line": t["line"], "value": None, "quote": t["text"][:200],
+                                     "why": "a policy or change-order sentence cannot be 'not a rule'"})
                 else:
-                    person = person or hit
-                break
-    return person, page
+                    answered[t["sid"]] = True
+                    not_rules.append(t["text"])
+        todo = [t for t in table if t["sid"] not in answered and t["sid"] not in {e.get("s") for e in
+                                                                                   data.get("sentences") or [] if
+                                                                                   isinstance(e, dict)}]
+    for t in table:
+        if t["sid"] not in answered:
+            open_q.append({"field": None, "source": src.by_id[t["line"]]["source"],
+                           "question": f"no field for: \"{t['text']}\""})
+    return fields, not_rules, unanswered
 
 
-def _field(spec: Spec, rows: list[dict], conv_file: str, open_q: list) -> dict:
-    person, page = _find(spec, rows)
-    if person:
-        r, v, s = person
-        reason = f"{r['persona_id']} (asked about {r.get('topic')}): \"{s}\""
-        if page and page[1] != v:
-            reason += f"; the policy page says {page[1]!r}, the person's answer wins"
-            open_q.append({"field": spec.name, "question": f"person says {v!r}, policy page says {page[1]!r}",
-                           "source": f"conversation:{conv_file}#L{r['_line']}"})
-        elif page:
-            reason += "; the policy page says the same"
-        return {"rule": spec.rule, "value": v, "source": f"conversation:{conv_file}#L{r['_line']}", "reason": reason}
-    if page:
-        r, v, s = page
-        page_id = str(r.get("topic", "policy")).split(":", 1)[-1]
-        asked = [x for x in rows if x.get("topic") in spec.topics and x.get("persona_id") not in NOT_PEOPLE]
-        why = f"written policy page '{page_id}': \"{s}\""
-        if asked:
-            why += "; no person stated it (asked on " + ", ".join(f"L{x['_line']} ({x['persona_id']})"
-                                                                for x in asked[:3]) + ")"
-        return {"rule": spec.rule, "value": v, "source": f"policy:{page_id}@{conv_file}#L{r['_line']}", "reason": why}
-    asked = [x for x in rows if x.get("topic") in spec.topics and x.get("persona_id") not in NOT_PEOPLE]
-    if asked:
-        ctx = "; asked on " + ", ".join(f"L{x['_line']} ({x['persona_id']}), reply: \"{x['_text'][:80]}\""
-                                        for x in asked[:2])
-    else:
-        ctx = "; never asked in this run"
-    reason = (spec.default_reason or "nobody stated it and the policy page does not say it") + ctx
-    if not spec.default_reason:
-        open_q.append({"field": spec.name, "question": f"{spec.rule}: confirm {spec.name} = {spec.default!r}",
-                       "source": "DEFAULT"})
-    return {"rule": spec.rule, "value": spec.default, "source": "DEFAULT", "reason": reason}
+FILL = """These code fields have no value yet: %MISSING%.
+For each one, if ANY sentence below states it, return it (quote exact words of that sentence). If none states it,
+leave it out. Return JSON: {"sentences": [{"s": "S3", "fields": [...]}]}
+"""
+
+
+async def _fill_code(src: Sources, ask_model, system: str, table: list[dict], fields: dict, names: list[str],
+                     rejected: list, extracted_by: list, label: str) -> None:
+    missing = [n for n in names if n not in fields]
+    kinds = {n: t for n, t, *_ in CODE_FIELDS}
+    if missing and all(kinds.get(n) in ("days", "percent", "cents", "count") for n in missing):
+        # numbers only: show only sentences that contain a number (a weaker fallback model finds them more easily)
+        table = [t for t in table if re.search(r"\d|\b(one|two|three|four|five|ten)\b", t["text"].lower())]
+    if not missing or not table:
+        return
+    try:
+        data, meta = await ask_model(system, FILL.replace("%MISSING%", ", ".join(missing)) + "Sentences:\n" +
+                                     _sentence_prompt(src, table))
+        extracted_by.append({"version": label, "pass": "code fields", **meta})
+    except Exception as e:  # noqa: BLE001
+        log.error("MOLD CODE-FIELD PASS FAILED (%s)", e)
+        return
+    by_sid = {t["sid"]: t for t in table}
+    for e in data.get("sentences") or []:
+        t = by_sid.get(str(e.get("s") or "").strip()) if isinstance(e, dict) else None
+        if t is None:
+            continue
+        props = [{**f, "line": t["line"]} for f in (e.get("fields") or []) if isinstance(f, dict)
+                 and str(f.get("name")) in missing]
+        accept(src, props, {t["line"]}, rejected, fields)
 
 
 # ---------------------------------------------------------------------------------------------------- build
-def build_mold(shop: str, product_id: str, run_id: str, conversation: Path,
-               change_order: Path | None = None, order: Path | None = None) -> dict:
-    if shop not in SPECS:
-        raise KeyError(f"no mold spec for shop {shop!r}")
-    v1_specs, v2_specs = SPECS[shop]
-    conv_file = _rel(conversation)
-    rows = load_conversation(conversation)
+def _default(name: str) -> tuple[object, str]:
+    for n, _t, _d, dv, why in CODE_FIELDS:
+        if n == name:
+            return dv, why
+    raise KeyError(name)
+
+
+def accept(src: Sources, proposed: list[dict], allowed_ids: set[str], rejected: list[dict],
+           out: dict | None = None) -> dict:
+    """Turn the model's proposals into fields in `out`, keeping only what the cited lines support. Returns the fields
+    accepted by THIS call (a repeat of a known field with the same value counts as accepted)."""
+    out = {} if out is None else out
+    added: dict[str, dict] = {}
+    for p in proposed if isinstance(proposed, list) else []:
+        name = re.sub(r"[^a-z0-9_]", "_", str(p.get("name") or "").strip().lower()).strip("_")
+        line, quote, value = str(p.get("line") or "").strip().strip("[]"), str(p.get("quote") or ""), p.get("value")
+        why, moved = None, ""
+        if name and not line and not quote:
+            continue                         # the model lists it as not stated: it becomes DEFAULT below
+        if line in allowed_ids and not _quote_on(src.by_id[line]["text"], quote):
+            # wrong line, right words: re-cite to the first allowed line that really holds the quote
+            hit = next((i for i in allowed_ids if _quote_on(src.by_id[i]["text"], quote)), None)
+            if hit:
+                moved, line = f"model cited {line}; the quote is on {hit}", hit
+        if not name:
+            why = "no name"
+        elif line not in allowed_ids:
+            why = f"cites {line!r}, not a source line"
+        elif not _quote_on(src.by_id[line]["text"], quote):
+            why = f"quote not on {line}"
+        elif not value_supported(name, value, quote):
+            why = f"value {value!r} not in the quote"
+        elif name in out and out[name]["value"] == value:
+            added[name] = out[name]          # the same fact again (often a person repeating the page)
+            continue
+        elif name in out:
+            why = f"conflicts with {out[name]['source']} value {out[name]['value']!r} (first kept)"
+        if why:
+            rejected.append({"name": name, "line": line, "value": value, "quote": quote[:200], "why": why})
+            log.warning("MOLD FIELD REJECTED %s: %s", name, why)
+            continue
+        s = src.by_id[line]
+        # people first: the earliest person line that says the same words wins over the page or a later person
+        person = next((x for x in src.by_id.values() if x["kind"] == "person" and _quote_on(x["text"], quote)), None)
+        page = next((x for x in src.by_id.values() if x["kind"] == "policy" and _quote_on(x["text"], quote)), None)
+        if s["kind"] in ("person", "policy") and person is not None:
+            s = person
+        if s["kind"] == "person":
+            reason = f"{s['who']} (asked about {s['topic']}) said it"
+            if page:
+                reason += "; the policy page says the same"
+        elif s["kind"] == "policy":
+            asked = [x["id"] for x in src.asked_lines() if str(p.get("rule") or "~") in str(x.get("topic"))]
+            reason = "written policy page; no person stated it" + (f" (asked on {', '.join(asked[:3])})" if asked else "")
+        else:
+            reason = f"{s['who']} says it"
+        if moved:
+            reason += f" ({moved})"
+        if p.get("reason"):
+            reason += f". {str(p['reason']).strip()}"
+        out[name] = added[name] = {"rule": str(p.get("rule") or ""), "value": value, "source": s["source"],
+                                   "quote": quote.strip(), "reason": reason}
+    return added
+
+
+def _resolve_defaults(fields: dict, unanswered: list, open_q: list, only: list[str] | None = None) -> None:
+    for name in (only if only is not None else CODE_NAMES):
+        if name in fields:
+            continue
+        dv, why = _default(name)
+        if isinstance(dv, str) and dv.startswith("="):
+            dv = fields[dv[1:]]["value"]
+        asked = next((u for u in unanswered if isinstance(u, dict) and u.get("name") == name), None)
+        if asked and asked.get("asked_lines"):
+            why += f"; asked on {', '.join(map(str, asked['asked_lines'][:3]))} but no answer stated it"
+        fields[name] = {"rule": "", "value": dv, "source": "DEFAULT", "reason": why}
+        if "assumption" in why or (asked and name not in ("money_unit", "retry_on_503", "duplicates", "idempotency_key")):
+            open_q.append({"field": name, "question": f"confirm {name} = {dv!r}", "source": "DEFAULT"})
+
+
+async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Path | None = None,
+                     change_order: Path | None = None, order: Path | None = None, ask_model=None,
+                     shop: str = "") -> dict:
+    """ask_model(system, user) -> (json, meta). Default: harness.llm.json_chat (Groq, then Gemini)."""
+    if ask_model is None:
+        from .llm import json_chat as ask_model
+    src = Sources(conversation, brief, change_order)
     open_q: list = []
-    for r in rows:   # the harness's own gap / cut notes from discovery
+    rejected: list = []
+    extracted_by: list = []
+    for r in src.rows:   # the harness's own gap / cut notes from discovery
         if r.get("persona_id") == "harness" and r.get("topic") in ("gap", "cut"):
-            open_q.append({"field": None, "question": r.get("note"), "source": f"conversation:{conv_file}#L{r['_line']}"})
-    asked = [r for r in rows if r.get("persona_id") not in NOT_PEOPLE]
-    if not any(r.get("persona_id") == "harness" and r.get("topic") == "summary" for r in rows):
-        open_q.append({"field": None, "source": f"conversation:{conv_file}",
-                       "question": f"discovery did not finish (no summary line; {len(asked)} questions logged)"})
-    v1 = {s.name: _field(s, rows, conv_file, open_q) for s in v1_specs}
-    mold = {
-        "mold_format": 1, "shop": shop, "product_id": product_id, "run_id": run_id,
-        "built_from": {"conversation": conv_file, "order": _rel(order) if order else None,
-                       "change_order": _rel(change_order) if change_order else None},
-        "versions": {"1.0.0": {"fields": v1}},
-        "open_questions": open_q,
-    }
-    if change_order:
-        co = json.loads(change_order.read_text())
-        text, co_file = co.get("request_text") or "", _rel(change_order)
-        changed = {}
-        for s in v2_specs:
-            for rx, conv in s.patterns:
-                m = re.search(rx, text)
-                if m:
-                    changed[s.name] = {"rule": s.rule, "value": conv(m), "source": f"change_order:{co_file}",
-                                       "reason": f"change order {co.get('order_id')}: \"{_sentence(text, m.start(), m.end())}\""}
-                    break
-            else:
-                changed[s.name] = {"rule": s.rule, "value": None, "source": "DEFAULT",
-                                   "reason": "expected in the change order but not found: check by hand"}
-                open_q.append({"field": s.name, "question": "change order field not found", "source": "DEFAULT"})
-        m = re.search(r"Everything else stays the same\.?", text)
+            open_q.append({"field": None, "question": r.get("note"),
+                           "source": f"conversation:{src.conv_file}#L{r['_line']}"})
+    if not any(r.get("persona_id") == "harness" and r.get("topic") == "summary" for r in src.rows):
+        open_q.append({"field": None, "source": f"conversation:{src.conv_file}",
+                       "question": f"discovery did not finish (no summary line; {len(src.asked_lines())} answers logged)"})
+    system = SYSTEM.replace("%CODE%", "\n".join(f"  {n} ({t}): {d}" for n, t, d, _v, _w in CODE_FIELDS)) \
+                   .replace("%VOCAB%", ", ".join(VOCABULARY))
+    # policy pages first, then people in the order asked, then the brief (people are re-cited first by accept())
+    v1_ids = [i for i in src.by_id if src.by_id[i]["kind"] == "policy"] + \
+             [i for i in src.by_id if src.by_id[i]["kind"] == "person"] + [i for i in src.by_id if i == "B1"]
+    table = sentence_table(src, v1_ids)
+    v1, not_rules, unanswered = await extract(src, ask_model, system, table, "1.0.0", extracted_by, rejected, open_q)
+    await _fill_code(src, ask_model, system, table, v1, CODE_NAMES, rejected, extracted_by, "1.0.0")
+    _resolve_defaults(v1, unanswered, open_q)
+    v1 = {k: v1[k] for k in CODE_NAMES} | {k: v for k, v in sorted(v1.items()) if k not in CODE_NAMES}
+    mold = {"mold_format": 2, "shop": shop, "product_id": product_id, "run_id": run_id,
+            "built_from": {"brief": src.by_id.get("B1", {}).get("source", "").removeprefix("brief:") or None,
+                           "conversation": src.conv_file, "order": _rel(order) if order else None,
+                           "change_order": src.by_id.get("C1", {}).get("source", "").removeprefix("change_order:") or None},
+            "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "versions": {"1.0.0": {"fields": v1}}, "open_questions": open_q, "rejected_proposals": rejected}
+    if src.change is not None:
+        ctable = sentence_table(src, ["C1"])
+        known = "\n".join(f"  {k} = {json.dumps(f['value'], ensure_ascii=False)}" for k, f in v1.items())
+        intro = ("The shop's current fields are below. These sentences are a CHANGE ORDER: give the fields each sentence "
+                 "changes or adds (same name when it changes an existing field). A sentence saying the rest is "
+                 "unchanged gets the field rest_unchanged = true.\nCurrent fields:\n" + known + "\n\n")
+        changed, cn, _u = await extract(src, ask_model, system, ctable, "1.1.0", extracted_by, rejected, open_q, intro)
+        await _fill_code(src, ask_model, system, ctable, changed, [n for n in CODE_NAMES if n not in changed],
+                         rejected, extracted_by, "1.1.0")
+        not_rules += cn
+        rest = changed.pop("rest_unchanged", None)
+        for k in [k for k in changed if k in v1 and changed[k]["value"] == v1[k]["value"]]:
+            del changed[k]                   # restated, not changed
         mold["versions"]["1.1.0"] = {
-            "inherits": "1.0.0",
-            "inherits_source": f"change_order:{co_file}",
-            "inherits_reason": (f"change order {co.get('order_id')}: \"{m.group(0)}\"" if m else
-                                "the change order does not say the rest is unchanged: unchanged fields are a DEFAULT"),
-            "effective_from": co.get("virtual_now"),
-            "fields": changed,
-        }
+            "inherits": "1.0.0", "inherits_source": src.by_id["C1"]["source"],
+            "inherits_reason": (f"the change order says: \"{rest['quote']}\"" if rest and rest["value"] is True else
+                                "DEFAULT: the change order does not say the rest is unchanged; unchanged fields are kept"),
+            "effective_from": src.change.get("virtual_now"), "fields": changed}
+        if not (rest and rest["value"] is True):
+            open_q.append({"field": None, "source": "DEFAULT", "question": "does the rest of the policy stay the same?"})
+    mold["not_rules"] = sorted(set(not_rules))
+    mold["extracted_by"] = extracted_by
     return mold
 
 
@@ -297,43 +494,60 @@ def fields_of(mold: dict, version: str) -> dict:
 
 
 def policy_from_mold(mold: dict, version: str) -> Policy:
-    """The rules code's Policy for a mold version (only Policy attributes; the rest is for the desk)."""
-    names = {f.name for f in dc_fields(Policy)}
+    """The rules code's Policy for a mold version (Policy attributes only; the rest is for the desk)."""
+    names = {f.name for f in dc_fields(Policy)} - {"version", "policy_id"}
     vals = {k: f["value"] for k, f in fields_of(mold, version).items() if k in names}
-    base = POLICY_V2 if version == "1.1.0" else POLICY_V1
-    return replace(base, **vals)
+    order = sorted(mold["versions"], key=lambda v: [int(x) for x in v.split(".")])
+    return Policy(version=version, policy_id=f"v{order.index(version) + 1}", **vals)
 
 
 def check_mold(mold: dict, root: Path | None = None) -> list[str]:
-    """Problems with a mold (empty = good): every field has value/source/reason, every source has the allowed
-    form, every cited conversation line exists and contains the quoted sentence, every DEFAULT has a reason."""
+    """Problems with a mold (empty = good). Re-reads the cited files: every source has an allowed form, every
+    cited line exists and holds the quote, every value is supported by its quote, every field has a reason."""
     root = root or config.ROOT
     errs = []
-    cache: dict[str, list[dict]] = {}
+    convs: dict[str, list[dict]] = {}
+
+    def text_of(src: str) -> str | None:
+        m = re.match(r"^(?:conversation:|policy:[^@]+@)(\S+)#L(\d+)$", src)
+        if m:
+            path, n = m.group(1), int(m.group(2))
+            p = root / path
+            rows = convs.setdefault(path, load_conversation(p) if p.exists() else [])
+            row = next((r for r in rows if r["_line"] == n), None)
+            return None if row is None else row["_text"]
+        if src.startswith("brief:"):
+            p = root / src.split(":", 1)[1]
+            return brief_text(json.loads(p.read_text())) if p.exists() else None
+        if src.startswith("change_order:"):
+            p = root / src.split(":", 1)[1]
+            return (json.loads(p.read_text()).get("request_text") or "") if p.exists() else None
+        return None
+
     for ver, v in mold.get("versions", {}).items():
         for name, f in v.get("fields", {}).items():
             where = f"{ver}.{name}"
             for k in ("value", "source", "reason"):
                 if k not in f:
                     errs.append(f"{where}: missing {k}")
-            src, reason = str(f.get("source", "")), str(f.get("reason", ""))
+            src = str(f.get("source", ""))
             if not SOURCE_RE.match(src):
                 errs.append(f"{where}: bad source {src!r}")
                 continue
-            if not reason.strip():
+            if not str(f.get("reason", "")).strip():
                 errs.append(f"{where}: empty reason")
-            m = re.match(r"^(?:conversation:|policy:[^@]+@)(\S+)#L(\d+)$", src)
-            if m:
-                path, n = m.group(1), int(m.group(2))
-                rows = cache.setdefault(path, load_conversation(root / path) if (root / path).exists() else [])
-                row = next((r for r in rows if r["_line"] == n), None)
-                q = re.search(r'"(.+?)"', reason)
-                if row is None:
-                    errs.append(f"{where}: cited line {path}#L{n} does not exist")
-                elif q and q.group(1) not in row["_text"].replace("\n", " ") and q.group(1) not in row["_text"]:
-                    errs.append(f"{where}: quote not found on {path}#L{n}")
-            if src.startswith("change_order:") and not (root / src.split(":", 1)[1]).exists():
-                errs.append(f"{where}: change order file missing")
+            if src == "DEFAULT":
+                continue
+            text = text_of(src)
+            if text is None:
+                errs.append(f"{where}: cited {src} does not exist")
+            elif not _quote_on(text, f.get("quote", "")):
+                errs.append(f"{where}: quote not found in {src}")
+            elif not value_supported(name, f.get("value"), f.get("quote", "")):
+                errs.append(f"{where}: value {f.get('value')!r} not supported by its quote")
+    for name in CODE_NAMES:
+        if "1.0.0" in mold.get("versions", {}) and name not in mold["versions"]["1.0.0"]["fields"]:
+            errs.append(f"1.0.0.{name}: code field missing")
     return errs
 
 
@@ -343,7 +557,7 @@ def _scalar(v) -> str:
 
 
 def to_yaml(obj, indent: int = 0) -> str:
-    """Small YAML writer for dicts / lists / scalars (no dependency). Keys are plain identifiers or versions."""
+    """Small YAML writer for dicts / lists / scalars (no dependency)."""
     pad = "  " * indent
     out = []
     if isinstance(obj, dict):
@@ -352,16 +566,18 @@ def to_yaml(obj, indent: int = 0) -> str:
             if isinstance(v, (dict, list)) and v:
                 out.append(f"{pad}{key}:")
                 out.append(to_yaml(v, indent + 1))
+            elif isinstance(v, dict):
+                out.append(f"{pad}{key}: {{}}")
+            elif isinstance(v, list):
+                out.append(f"{pad}{key}: []")
             else:
-                out.append(f"{pad}{key}: {_scalar(v) if not isinstance(v, (dict, list)) else ('{}' if isinstance(v, dict) else '[]')}")
+                out.append(f"{pad}{key}: {_scalar(v)}")
     elif isinstance(obj, list):
         for v in obj:
             if isinstance(v, dict) and v:
                 inner = to_yaml(v, indent + 1).splitlines()
                 out.append(f"{pad}- {inner[0].strip()}")
                 out.extend(inner[1:])
-            elif isinstance(v, list):
-                out.append(f"{pad}- {_scalar(v)}")
             else:
                 out.append(f"{pad}- {_scalar(v)}")
     return "\n".join(out)
@@ -370,8 +586,9 @@ def to_yaml(obj, indent: int = 0) -> str:
 def write_mold(mold: dict, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     p = out_dir / "mold.yaml"
-    head = ("# Mold: every decision with its value, source and reason. Written by harness/mold.py from logged files;\n"
-            "# do not edit by hand. source: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | change_order:<file>"
+    head = ("# Mold: every decision with its value, source, quote and reason. Written by harness/mold.py from logged\n"
+            "# files (a model proposes, code verifies each quote on its cited line); do not edit by hand.\n"
+            "# source: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | brief:<file> | change_order:<file>"
             " | DEFAULT\n")
     p.write_text(head + to_yaml(mold) + "\n")
     return p
