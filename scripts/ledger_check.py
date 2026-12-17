@@ -1,0 +1,110 @@
+"""Check the ledger against itself, the product repos and RELEASES.md (Final 3: "every release commit matches a ledger
+entry; every ledger figure adds up").
+
+  .venv/bin/python scripts/ledger_check.py [product_id ...]     (default: every ledger/*.jsonl)
+
+Checks, per product:
+ 1. seq runs 1..n; numbers are non-negative; cost_usd is null only for a model missing from ledger/prices.json
+ 2. totals: per-stage, per-version and per-change sums each add up to the overall total; the written
+    ledger/<product>.totals.json equals a fresh recomputation
+ 3. every commit in the product repo appears in an implement entry, and every ledger commit exists in the repo
+ 4. every tag v<version> points at the commit of that version's release entry, and every release entry has its tag
+ 5. every RELEASES.md line for the product names a commit that has a release entry
+Exit 0 only if everything passes.
+"""
+from __future__ import annotations
+
+import json, re, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from harness import config, ledger as L  # noqa: E402
+from harness.product_repo import ProductRepo  # noqa: E402
+
+KEYS = ("entries", "tokens_in", "tokens_out", "time_s", "cost_usd", "cost_unknown_entries")
+
+
+def _close(a, b):
+    return abs((a or 0) - (b or 0)) < 1e-6
+
+
+def check(product_id: str, ledger_root: Path | None = None, products_root: Path | None = None,
+          releases_md: Path | None = None) -> list[str]:
+    errs: list[str] = []
+    led = L.Ledger(product_id, ledger_root)
+    rows = led.entries()
+    if not rows:
+        return [f"{product_id}: ledger is empty"]
+    prices = L.prices()
+    # 1
+    for i, r in enumerate(rows, 1):
+        if r.get("seq") != i:
+            errs.append(f"seq {r.get('seq')} at position {i}")
+        for k in ("tokens_in", "tokens_out", "time_s"):
+            if (r.get(k) or 0) < 0:
+                errs.append(f"seq {i}: negative {k}")
+        if r.get("cost_usd") is None and (r.get("model") in prices or r.get("model") == "none"):
+            errs.append(f"seq {i}: cost missing although {r.get('model')} has a price")
+        if r.get("cost_usd") is not None and r.get("model") not in ("none", None):
+            want = L.cost_usd(r["model"], r.get("tokens_in") or 0, r.get("tokens_out") or 0)
+            if want is not None and not _close(want, r["cost_usd"]):
+                errs.append(f"seq {i}: cost {r['cost_usd']} != tokens x price {want}")
+    # 2
+    t = L.totals(rows)
+    for group in ("per_stage", "per_version", "per_change"):
+        for k in KEYS:
+            s = sum(v[k] for v in t[group].values())
+            if not _close(s, t["all"][k]):
+                errs.append(f"{group} {k} sums to {s}, total is {t['all'][k]}")
+    tf = led.path.with_name(f"{product_id}.totals.json")
+    if tf.exists():
+        written = json.loads(tf.read_text())
+        for part in ("all", "per_stage", "per_version", "per_change"):
+            if written.get(part) != t[part]:
+                errs.append(f"{tf.name}: '{part}' differs from the entries (stale or typed totals)")
+    # 3, 4
+    repo = ProductRepo(product_id, products_root, identity=("check", "check@localhost"))
+    commits = {c["sha"] for c in repo.commits()}
+    if commits:
+        impl = {r["commit"] for r in rows if r["stage"] == "implement"}
+        for c in sorted(commits - impl):
+            errs.append(f"repo commit {c[:12]} has no implement entry")
+        for r in rows:
+            if r.get("commit") and r["commit"] not in commits:
+                errs.append(f"seq {r['seq']}: commit {r['commit'][:12]} is not in the product repo")
+        tags = repo.tags()
+        rel = {r["version"]: r["commit"] for r in rows if r["stage"] == "release"}
+        for v, sha in rel.items():
+            if tags.get(f"v{v}") != sha:
+                errs.append(f"release v{v} {sha[:12]}: tag v{v} points at {str(tags.get(f'v{v}'))[:12]}")
+        for tag, sha in tags.items():
+            if rel.get(tag[1:]) != sha:
+                errs.append(f"tag {tag} has no matching release entry")
+    elif any(r.get("commit") for r in rows):
+        errs.append(f"ledger names commits but products/{product_id} has no repo")
+    # 5
+    md = releases_md or config.RELEASES_MD
+    if md.exists():
+        rel_commits = {r["commit"] for r in rows if r["stage"] == "release"}
+        for line in md.read_text().splitlines():
+            if f"product={product_id}" in line:
+                m = re.search(r"commit=([0-9a-f]{7,40})", line)
+                if not m or not any(c.startswith(m.group(1)) for c in rel_commits):
+                    errs.append(f"RELEASES.md line has no matching release entry: {line[:120]}")
+    return errs
+
+
+def main(argv: list[str]) -> int:
+    ids = argv or sorted(p.stem for p in config.LEDGER.glob("*.jsonl"))
+    bad = 0
+    for pid in ids:
+        errs = check(pid)
+        print(f"{'OK  ' if not errs else 'FAIL'} {pid}" + "".join(f"\n     - {e}" for e in errs))
+        bad += bool(errs)
+    if not ids:
+        print("no ledgers")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

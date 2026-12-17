@@ -76,8 +76,15 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Test fixture: run 3's model answers recorded with `scripts/build_mold.py --record` (`tests/fixtures/mold_run3_model/`); replaying them must reproduce the hand-checked Halden values (`tests/fixtures/halden_run3_expected.json`, made by the Halden-only spec this replaced). Live runs vary with the model (Groq 429/413 falls back to Gemini lite); code fields are verified either way, other decisions are best effort and gaps are listed.
 * Build path: after discovery the mold is rebuilt (bounded by `app.MOLD_TIMEOUT_S` = 90 s inside the 420 s build watchdog); after a change order it is rebuilt in the background (never delays the switch).
 
+## Factory stages, ledger, product repos (step 5, 17 Dec)
+* `harness/stages.py` `build_version`: analyse (mold -> issues: build/change, mold, one per rule id, open questions; ledger entries for the model calls that built the mold) -> plan (files per issue) -> implement (one commit per issue, `#<issue> run=<run>: ...`) -> evaluate (the product's generated tests in a subprocess) -> gate (step 6, optional) -> release (tag `v<version>` on the evaluated commit, close the issues).
+* Product repo (`harness/product_repo.py`): `products/<id>/` with `mold.yaml`/`mold.json`, `policy/<version>.json`, `engine/` (copy of the harness's deterministic `rules.py` + `policy.py` + generated `config.py`), `tests/test_product.py` (policy == mold, full-refund window boundary, approval-limit boundary, money <= paid), `.factory/issues.json`. Commits by the bot identity (local placeholder until `GH_BOT_USER`). Friday guard refuses a larkspur repo before Fri 06:00 UTC.
+* Ledger (`harness/ledger.py`): `ledger/<id>.jsonl`, one entry per step (stage, version, change, issue, model, tokens, cost, time, commit). Totals are recomputed, never typed (`ledger/<id>.totals.json`). `scripts/ledger_check.py`: seq, non-negative, cost = tokens x price, per-stage/version/change sums = total, totals file = recompute, every repo commit has an implement entry, every tag = its release entry, every RELEASES.md line = a release entry.
+* Rule ids come from the source line the quote sits on (`mold.rule_of`: a line starting "R6 Cap."), not from the model; change-order fields inherit the rule of the field they change.
+* Live path: after discovery + mold, `App._factory_version("1.0.0")` (60 s bound, never fatal), then `mark_build_complete`; after the change-order switch, `_change_factory` rebuilds the mold and runs v1.1.0 in the background.
+
 ## Run scoping
-* product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).
+* product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.
 
 ## Known gaps

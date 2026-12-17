@@ -1,0 +1,90 @@
+{
+ "product_id": "halden-01a27ed8",
+ "computed_from": "halden-01a27ed8.jsonl",
+ "all": {
+  "entries": 16,
+  "tokens_in": 7267,
+  "tokens_out": 7905,
+  "time_s": 31.748,
+  "cost_usd": 0.0,
+  "cost_unknown_entries": 4
+ },
+ "per_stage": {
+  "analyse": {
+   "entries": 6,
+   "tokens_in": 7267,
+   "tokens_out": 7905,
+   "time_s": 30.385,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 4
+  },
+  "evaluate": {
+   "entries": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 1.275,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 0
+  },
+  "implement": {
+   "entries": 4,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.088,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 0
+  },
+  "plan": {
+   "entries": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.0,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 0
+  },
+  "release": {
+   "entries": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.0,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 0
+  }
+ },
+ "per_version": {
+  "1.0.0": {
+   "entries": 8,
+   "tokens_in": 4558,
+   "tokens_out": 6252,
+   "time_s": 18.83,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 2
+  },
+  "1.1.0": {
+   "entries": 8,
+   "tokens_in": 2709,
+   "tokens_out": 1653,
+   "time_s": 12.918,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 2
+  }
+ },
+ "per_change": {
+  "-": {
+   "entries": 8,
+   "tokens_in": 4558,
+   "tokens_out": 6252,
+   "time_s": 18.83,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 2
+  },
+  "halden-change-1": {
+   "entries": 8,
+   "tokens_in": 2709,
+   "tokens_out": 1653,
+   "time_s": 12.918,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 2
+  }
+ }
+}

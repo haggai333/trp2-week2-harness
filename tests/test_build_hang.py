@@ -56,6 +56,12 @@ async def test_three_ask_person_timeouts_and_retire_still_reach_mark_build_compl
         assert "mark_build_complete" in names, names
         assert names.count("mark_build_complete") == 1
         assert st["state"] == "live" and st["release"] == "1.0.0", st
+        # the factory stages ran on the live path too: product repo tagged, ledger release entry on that commit
+        from harness.ledger import Ledger
+        from harness.product_repo import ProductRepo
+        pid = app.store.get_order("run-hang-1:halden-order-1")["product_id"]
+        rel = [e for e in Ledger(pid).entries() if e["stage"] == "release"]
+        assert rel and ProductRepo(pid).tags() == {"v1.0.0": rel[0]["commit"]}
         # every retired connection was closed by its own owner task
         for w in app.worlds.values():
             assert not w._retired_tasks

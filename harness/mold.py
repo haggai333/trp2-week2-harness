@@ -355,6 +355,25 @@ def _default(name: str) -> tuple[object, str]:
     raise KeyError(name)
 
 
+RULE_ID = re.compile(r"^\W*([A-Z]{1,3}\d{1,3})\b")
+
+
+def rule_of(src: Sources, quote: str) -> str:
+    """The rule id written at the start of the source line that holds the quote (e.g. 'R6 Cap. A refund ...'),
+    looked up on the policy pages first, then in people's answers. '' when the shop does not number its rules."""
+    q = _norm(quote)
+    for kind in ("policy", "person"):
+        for s in src.by_id.values():
+            if s["kind"] != kind:
+                continue
+            for line in s["text"].splitlines():
+                if q and q in _norm(line):
+                    m = RULE_ID.match(line)
+                    if m:
+                        return m.group(1)
+    return ""
+
+
 def accept(src: Sources, proposed: list[dict], allowed_ids: set[str], rejected: list[dict],
            out: dict | None = None) -> dict:
     """Turn the model's proposals into fields in `out`, keeping only what the cited lines support. Returns the fields
@@ -408,7 +427,10 @@ def accept(src: Sources, proposed: list[dict], allowed_ids: set[str], rejected: 
             reason += f" ({moved})"
         if p.get("reason"):
             reason += f". {str(p['reason']).strip()}"
-        out[name] = added[name] = {"rule": str(p.get("rule") or ""), "value": value, "source": s["source"],
+        model_rule = str(p.get("rule") or "")
+        rule = rule_of(src, quote) or (model_rule if RULE_ID.match(model_rule) and not re.match(r"^[SLBC]\d+$", model_rule)
+                                       else "")
+        out[name] = added[name] = {"rule": rule, "value": value, "source": s["source"],
                                    "quote": quote.strip(), "reason": reason}
     return added
 
@@ -472,6 +494,9 @@ async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Pa
                          rejected, extracted_by, "1.1.0")
         not_rules += cn
         rest = changed.pop("rest_unchanged", None)
+        for k, f in changed.items():
+            if not f.get("rule") and k in v1:
+                f["rule"] = v1[k].get("rule", "")
         for k in [k for k in changed if k in v1 and changed[k]["value"] == v1[k]["value"]]:
             del changed[k]                   # restated, not changed
         mold["versions"]["1.1.0"] = {
@@ -591,4 +616,5 @@ def write_mold(mold: dict, out_dir: Path) -> Path:
             "# source: conversation:<file>#L<n> | policy:<page>@<file>#L<n> | brief:<file> | change_order:<file>"
             " | DEFAULT\n")
     p.write_text(head + to_yaml(mold) + "\n")
+    (out_dir / "mold.json").write_text(json.dumps(mold, indent=1, ensure_ascii=False) + "\n")   # for code
     return p

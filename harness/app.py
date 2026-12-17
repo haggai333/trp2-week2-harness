@@ -1,7 +1,7 @@
 """Front door: describe, submit_order, order_status, deliver, and relay webhooks."""
 from __future__ import annotations
 
-import asyncio, dataclasses, json, logging, time, traceback
+import asyncio, dataclasses, json, logging, re, time, traceback
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -24,6 +24,7 @@ DISCOVERY_DEADLINE_S = 240.0   # discovery budget: run 3 took 229 s (26 question
 DISCOVERY_GRACE_S = 30.0       # hard cut after deadline + grace if discovery itself does not stop
 BUILD_WATCHDOG_S = 420.0       # order accepted -> mark_build_complete; past this, release 1.0.0 on a fresh connection
 RELEASE_FALLBACK_S = 300.0     # the watchdog's own release attempt gets this long
+STAGES_TIMEOUT_S = 60.0        # stage loop (product repo, tests, gate) for one version; measured ~1-2 s offline
 MOLD_TIMEOUT_S = 90.0          # mold extraction after discovery (4 model calls, ~30 s measured on run 3)
 
 V2_FIELDS = ("holiday_full_refund_days", "late_credit_bonus_pct", "approval_limit_cents")   # set by the change order
@@ -35,6 +36,12 @@ def apply_overrides(base, overrides: dict, is_v2: bool):
     if not is_v2 and "full_refund_days" in ov and "holiday_full_refund_days" not in ov:
         ov["holiday_full_refund_days"] = ov["full_refund_days"]
     return dataclasses.replace(base, **ov) if ov else base
+
+
+def product_slug(args: dict, run_id: str) -> str:
+    """<client name>-<run id[:8]>, e.g. larkspur-pantry-01a2b3c4 (was hard-coded halden-<run>)."""
+    name = re.sub(r"[^a-z0-9]+", "-", str(args.get("client_name") or "product").lower()).strip("-")[:40] or "product"
+    return f"{name}-{run_id[:8] or 'norun'}"
 
 
 class App:
@@ -79,9 +86,9 @@ class App:
         if prior:
             return prior
         if kind == "change":
-            product_id = str(args.get("product_id") or self._latest_product(run_id) or f"halden-{run_id[:8]}")
+            product_id = str(args.get("product_id") or self._latest_product(run_id) or product_slug(args, run_id))
         else:
-            product_id = str(args.get("product_id") or f"halden-{run_id[:8]}")   # unique per run
+            product_id = str(args.get("product_id") or product_slug(args, run_id))   # unique per run
         result = {"accepted": True, "product_id": product_id}
         if not self.store.claim_submit(submit_key, result):
             return self.store.get_submit(submit_key)
@@ -209,7 +216,40 @@ class App:
         if not ok:
             log.error("SELFCHECK FAILED: %s", [r for r in report if not r["ok"]])
         self._set(okey, state="deploying", stage="deploying", note=f"selfcheck {'passed' if ok else 'had failures'}")
+        await self._factory_version(okey, "1.0.0")
         await self._release_v1(okey, w)
+
+    async def _factory_version(self, okey: str, version: str, change: dict | None = None) -> dict | None:
+        """Product repo + ledger + gate for one version (step 5/6). Bounded and never fatal: Sim Hours customers
+        are served by the harness desk whatever happens here; the outcome is logged and kept in the order note."""
+        from . import stages
+        o = self.store.get_order(okey)
+        pid, run_id = o["product_id"], o.get("run_id") or "norun"
+        mp = config.MOLDS / pid / "mold.json"
+        if not mp.exists():
+            log.error("FACTORY SKIPPED %s v%s: no mold", pid, version)
+            return None
+        try:
+            from . import gate as G
+            gate = G.gate_or_none()
+        except Exception:  # noqa: BLE001
+            gate = None
+        try:
+            r = await asyncio.wait_for(stages.build_version(product_id=pid, run_id=run_id, version=version,
+                                                            mold=json.loads(mp.read_text()), change=change, gate=gate),
+                                       STAGES_TIMEOUT_S)
+            from . import ledger as L
+            L.write_totals(pid)
+            msg = (f"product v{version} {'released' if r['released'] else 'NOT released'} at {r['commit'][:12]}; "
+                   f"tests {r['evaluate']['summary']}; gate {((r.get('gate') or {}).get('summary')) or 'none'}")
+            (log.info if r["released"] else log.error)("FACTORY %s: %s", pid, msg)
+            p = self.store.get_product(pid) or {}
+            p.setdefault("factory", {})[version] = {"released": r["released"], "commit": r["commit"]}
+            self.store.put_product(pid, p)
+            return r
+        except Exception as e:  # noqa: BLE001  (incl. TimeoutError)
+            log.error("FACTORY FAILED %s v%s: %s: %s", pid, version, type(e).__name__, str(e)[:300])
+            return None
 
     async def _release_v1(self, okey: str, w: World, fallback: str = ""):
         """mark_build_complete for 1.0.0 (at most once per order), then record it."""
@@ -238,8 +278,7 @@ class App:
         p = self.store.get_product(pid)
         p["version"] = "1.0.0"
         self.store.put_product(pid, p)
-        self._release_line(run_id, order_id, pid, "1.0.0", notes,
-                           "" if w.real else "synthetic world (contract check)")
+        log.info("RELEASES.md is written only after the product repo is pushed to a public remote (releases.py)")
         self._set(okey, state="live", stage="live", note="refund desk live" + (f"; {fallback}" if fallback else ""),
                   release="1.0.0")
 
@@ -260,7 +299,7 @@ class App:
             self.store.put_product(pid, p)
             self._set(okey, state="deploying", stage="deploying", note="v2 switched; reporting live")
             self._export_order(okey)
-            self._spawn(self._write_mold(pid))   # adds version 1.1.0 in the background: never delays the switch
+            self._spawn(self._change_factory(okey))   # mold 1.1.0 + product v1.1.0 in the background
             w = self.world_for(pid)
             if not w.real and o.get("world"):
                 w = world_from(o.get("world"), run_id)
@@ -275,8 +314,6 @@ class App:
                         await asyncio.sleep(2 ** i)
                 if res is None:
                     raise RuntimeError("report_change_live failed")
-            self._release_line(run_id, order_id, pid, "1.1.0", "policy v2 (45-day holiday window, +10% late credit, "
-                                                               "$150 approval limit)", "" if w.real else "synthetic")
             self._set(okey, state="live", stage="live", note="v2 live", release="1.1.0")
         except Exception as e:  # noqa: BLE001
             log.error("change %s failed: %s", order_id, e)
@@ -319,6 +356,13 @@ class App:
             log.error("MOLD FAILED for %s: %s: %s", pid, type(e).__name__, str(e)[:300])
             return None
 
+    async def _change_factory(self, okey: str):
+        """After the switch (never before it): rebuild the mold with the change order, then product v1.1.0."""
+        o = self.store.get_order(okey)
+        await self._write_mold(o["product_id"])
+        await self._factory_version(okey, "1.1.0", change={k: o.get(k) for k in ("order_id", "request_text",
+                                                                                  "virtual_now")})
+
     def _people(self, brief) -> list[str]:
         out = []
         for p in (find_key(brief, "personas") or find_key(brief, "people") or []):
@@ -335,14 +379,6 @@ class App:
             if not any(report[logical].values()):
                 log.error("TOOL MISSING in world: %s", logical)
         (config.DOCS / f"tool_check_{run_id}.json").write_text(json.dumps(report, indent=1))
-
-    def _release_line(self, run_id, order_id, pid, version, notes, tag=""):
-        line = (f"- {datetime.now(timezone.utc).isoformat(timespec='seconds')} run={run_id} order={order_id} product={pid} "
-                f"version={version} {notes}{' [' + tag + ']' if tag else ''}\n")
-        if not config.RELEASES_MD.exists():
-            config.RELEASES_MD.write_text("# RELEASES\n\nOne line per release (written by the harness).\n\n")
-        with open(config.RELEASES_MD, "a") as f:
-            f.write(line)
 
     # ------------------------------------------------------------------ deliver
     def policy_for(self, product: dict, deliver_now):

@@ -31,10 +31,10 @@ async def test_submit_order_same_run_and_order_is_one_order():
             "request_text": "x", "world": {"mcp_url": "synthetic://w"}, "virtual_now": "2026-12-16T09:00:00Z"}
     r1 = await a.submit_order(args)
     r2 = await a.submit_order(dict(args))
-    assert r1 == r2 == {"accepted": True, "product_id": "halden-r1"}
+    assert r1 == r2 == {"accepted": True, "product_id": "halden-trail-r1"}   # <client name>-<run[:8]>
     assert a.store.db.execute("SELECT count(*) FROM submits").fetchone()[0] == 1
     r3 = await a.submit_order({**args, "run_id": "r2"})          # same order_id, different run: separate order
-    assert r3 == {"accepted": True, "product_id": "halden-r2"}
+    assert r3 == {"accepted": True, "product_id": "halden-trail-r2"}
     assert a.store.db.execute("SELECT count(*) FROM submits").fetchone()[0] == 2
     await settle(a, "r2", "o1")
     st = await settle(a, "r1", "o1")
@@ -93,7 +93,7 @@ async def test_unknown_kind_schedule_is_handled_no_money():
     a = app()
     await a.submit_order({"order_id": "o1", "run_id": "r1", "kind": "new_product", "world": {"mcp_url": "x://y"}})
     await settle(a)
-    r = await a.deliver({"product_id": "halden-r1", "request_id": "schedule-1", "kind": "schedule.daily_summary",
+    r = await a.deliver({"product_id": "product-r1", "request_id": "schedule-1", "kind": "schedule.daily_summary",
                          "virtual_now": "2026-01-05T09:04:00Z", "payload": {"job": "daily_summary"}})
     assert r["status"] == "handled" and "no money" in r["summary"]
     assert a.store.db.execute("SELECT count(*) FROM money").fetchone()[0] == 0
@@ -103,11 +103,11 @@ async def test_product_id_and_state_unique_per_run():
     a = app()
     for run in ("01a27e60-aaaa", "02b38f71-bbbb"):
         r = await a.submit_order({"order_id": "order-1", "run_id": run, "kind": "new_product", "world": {"mcp_url": "x://y"}})
-        assert r["product_id"] == f"halden-{run[:8]}"
+        assert r["product_id"] == f"product-{run[:8]}"          # no client_name -> "product-<run[:8]>"
     await asyncio.sleep(0.3)
-    assert a.store.get_order("01a27e60-aaaa:order-1")["product_id"] == "halden-01a27e60"
-    assert a.store.get_order("02b38f71-bbbb:order-1")["product_id"] == "halden-02b38f71"
+    assert a.store.get_order("01a27e60-aaaa:order-1")["product_id"] == "product-01a27e60"
+    assert a.store.get_order("02b38f71-bbbb:order-1")["product_id"] == "product-02b38f71"
     # same request_id in two runs: two separate deliveries
-    d1 = await a.deliver({"product_id": "halden-01a27e60", "request_id": "CK-1", "kind": "refund.settled", "payload": {}})
-    d2 = await a.deliver({"product_id": "halden-02b38f71", "request_id": "CK-1", "kind": "schedule.x", "payload": {}})
+    d1 = await a.deliver({"product_id": "product-01a27e60", "request_id": "CK-1", "kind": "refund.settled", "payload": {}})
+    d2 = await a.deliver({"product_id": "product-02b38f71", "request_id": "CK-1", "kind": "schedule.x", "payload": {}})
     assert d1["summary"] != d2["summary"]
