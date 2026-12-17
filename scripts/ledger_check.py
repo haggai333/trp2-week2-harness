@@ -93,6 +93,14 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
                 m = re.search(r"commit=([0-9a-f]{7,40})", line)
                 if not m or not any(c.startswith(m.group(1)) for c in rel_commits):
                     errs.append(f"RELEASES.md line has no matching release entry: {line[:120]}")
+    # gate: when gate records exist, every release must have a passing gate record for the same commit
+    gp = (ledger_root or config.LEDGER) / f"gate_{product_id}.jsonl"
+    if gp.exists():
+        gates = [json.loads(l) for l in gp.read_text().splitlines() if l.strip()]
+        passed = {(g["version"], g["commit"]) for g in gates if g.get("release")}
+        for e in rows:
+            if e.get("stage") == "release" and (e.get("version"), e.get("commit")) not in passed:
+                errs.append(f"release v{e.get('version')} {str(e.get('commit'))[:10]} has no passing gate record in {gp.name}")
     return errs
 
 

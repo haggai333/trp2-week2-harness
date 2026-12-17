@@ -10,7 +10,7 @@ built_from:
   conversation: "conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl"
   order: "docs/order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
   change_order: "docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
-built_at: "2026-12-17T12:19:40Z"
+built_at: "2026-12-17T12:27:32Z"
 versions:
   "1.0.0":
     fields:
@@ -98,6 +98,11 @@ versions:
         source: "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14"
         quote: "sign \"Halden Trail Support\""
         reason: "ivy (asked about style) said it. signature for replies"
+      summary_channel:
+        rule: ""
+        value: null
+        source: "DEFAULT"
+        reason: "no summary channel stated: daily summaries are recorded and returned, not posted"
       money_unit:
         rule: ""
         value: "integer US cents"

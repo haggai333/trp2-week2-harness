@@ -45,6 +45,11 @@ class FakeMCPWorld:
             self.built.set()
             return {"ok": True, "order_id": order_id}
 
+        @srv.tool()
+        async def teamchat_post(text: str, channel: str, idempotency_key: str = "") -> dict:
+            self.calls.append(("teamchat_post", {"text": text, "channel": channel, "idempotency_key": idempotency_key}))
+            return {"ok": True, "message_id": f"m{len(self.calls)}"}
+
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]

@@ -448,8 +448,13 @@ class App:
             elif kind in ("refund.settled",):
                 jsonl(config.LOGS / "settled.jsonl", {"t": time.time(), "payload": payload})
                 res = {"status": "handled", "summary": "refund.settled recorded"}
+            elif kind.startswith("schedule."):
+                from .schedule import handle_schedule
+                res = await handle_schedule(w, kind, payload, product_id=pid, run_id=product.get("run_id") or run_id,
+                                            virtual_now=args.get("virtual_now"),
+                                            shop=str(product.get("shop") or product.get("client") or ""))
             else:
-                # unknown kinds (e.g. schedule.*): acknowledge safely, no money, no world calls; logged below
+                # unknown kinds: acknowledge safely, no money, no world calls; logged below
                 log.warning("UNKNOWN DELIVER KIND %s payload=%s", kind, str(payload)[:300])
                 res = {"status": "handled", "summary": f"{kind}: no action needed by the refund desk; recorded, no money moved."}
         real = {"request_id": rid, "status": res["status"], "served_by_version": version,

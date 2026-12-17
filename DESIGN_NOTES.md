@@ -97,6 +97,11 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Release only if every matched check passes and no confirmed contradiction. Record: `ledger/gate_<product>.jsonl` (checks commit, results, coverage, examiner verdicts, decision) + a `gate` ledger entry.
 * `scripts/planted_bugs.py`: six one-line mutations on temp clones (approval at limit, no cap, changing idempotency key, label fee skipped, gift refunded, holiday window shifted) -> `ledger/planted_bugs.md` (generated): which checks caught each one, and whether the product's own tests did.
 
+## schedule.* deliveries (step 9, 17 Dec)
+* `harness/schedule.py`. `schedule.daily_summary`: counts of the last 24 virtual hours' ticket deliveries by outcome (solved, waiting for approval, waiting on customer, with a person), amount refunded or credited on solved tickets, versions served. Source: `deliveries/<run>.jsonl` only.
+* Posted with `teamchat_post` only when a channel is known (payload `channel`, else mold field `summary_channel` from discovery); idempotency key `<run>:daily_summary:<virtual date>`; a resent request id returns the stored first answer. Otherwise the summary is in the delivery result and the log.
+* Any other `schedule.<job>`: "no scheduled job defined for the refund desk", logged, no world call, no money.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.
