@@ -67,6 +67,7 @@ ALIASES = {
     "approval_id": ["approval_id"],
 }
 RETRY_DELAYS = [1, 2, 4, 8]
+RETIRE_CLOSE_AFTER_S = 60.0   # a retired connection is closed this long after it is retired
 CALL_TIMEOUT = 15.0     # seconds per attempt; a hung call is abandoned and retried with the SAME args/key
 # Exact ticket-status mapping table (our status -> help desk status). No fuzzy matching.
 STATUS_MAP = {"waiting_on_customer": "waiting_on_customer", "with_person": "with_person", "solved": "solved"}
@@ -105,7 +106,8 @@ class World:
         self.calls_log = config.LOGS / f"world_{run_id}.jsonl"
         self.retry_delays: list[int] | None = None   # None = module default (1, 2, 4, 8 s)
         self.call_timeout: float | None = None       # None = module default CALL_TIMEOUT
-        self._bg: set = set()
+        self._retired_tasks: set = set()     # delayed closes of retired connections
+        self._retired: set[MCPConn] = set()
 
     @property
     def real(self) -> bool:
@@ -118,6 +120,8 @@ class World:
         lock = self.locks.setdefault(kind, asyncio.Lock())
         async with lock:
             c = self.conns.get(kind)
+            if c is not None and c.session is None:      # its owner task ended (server dropped it): clean up
+                await c.close()
             if c is None or c.session is None:
                 c = await MCPConn(self.url, self._token(kind), f"world-{kind}").open()
                 self.conns[kind] = c
@@ -161,21 +165,32 @@ class World:
         return await c.call(tool, args, timeout=timeout)
 
     def _retire(self, kind):
-        """Drop a suspect connection for NEW calls; close it later so other tickets' in-flight calls on it
-        are not cut off (closing it at once caused 'Connection closed' on unrelated calls)."""
+        """Drop a suspect connection for NEW calls; close it RETIRE_CLOSE_AFTER_S later so other tickets' in-flight
+        calls on it are not cut off (closing it at once caused 'Connection closed' on unrelated calls).
+        The close only signals the connection's owner task (MCPConn.close), so doing it from this delayed task is
+        safe: run 3's hang came from exiting the MCP client's contexts in a task that did not enter them."""
         old = self.conns.pop(kind, None)
         if old is not None:
+            self._retired.add(old)
+            log.warning("retiring %s connection; closing it in %.0f s", kind, RETIRE_CLOSE_AFTER_S)
+
             async def later():
-                await asyncio.sleep(60)
-                await old.close()
+                try:
+                    await asyncio.sleep(RETIRE_CLOSE_AFTER_S)
+                finally:
+                    await old.close()
+                    self._retired.discard(old)
             t = asyncio.get_running_loop().create_task(later())
-            self._bg.add(t)
-            t.add_done_callback(self._bg.discard)
+            self._retired_tasks.add(t)
+            t.add_done_callback(self._retired_tasks.discard)
 
     async def close(self):
-        for c in self.conns.values():
+        for c in list(self.conns.values()) + list(self._retired):
             await c.close()
         self.conns.clear()
+        self._retired.clear()
+        for t in list(self._retired_tasks):
+            t.cancel()
 
     def resolve(self, kind: str, logical: str) -> str | None:
         names = self.tools.get(kind, {})

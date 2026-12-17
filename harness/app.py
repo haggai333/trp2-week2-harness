@@ -19,6 +19,11 @@ def _vdate(v):
     return shop_date(v) or parse_date(v) or datetime.now(timezone.utc).date()
 
 
+DISCOVERY_DEADLINE_S = 240.0   # discovery budget: run 3 took 229 s (26 questions), run 2 302 s (38); then build anyway
+DISCOVERY_GRACE_S = 30.0       # hard cut after deadline + grace if discovery itself does not stop
+BUILD_WATCHDOG_S = 420.0       # order accepted -> mark_build_complete; past this, release 1.0.0 on a fresh connection
+RELEASE_FALLBACK_S = 300.0     # the watchdog's own release attempt gets this long
+
 V2_FIELDS = ("holiday_full_refund_days", "late_credit_bonus_pct", "approval_limit_cents")   # set by the change order
 
 
@@ -118,6 +123,9 @@ class App:
         return w
 
     async def _new_product(self, okey: str):
+        """Build watchdog: the build (discovery -> selfcheck -> mark_build_complete) gets BUILD_WATCHDOG_S. If it has
+        not released by then it is cancelled and v1.0.0 is released on a FRESH factory connection, logged as
+        BUILD WATCHDOG (run 3: the build hung ~42 min and needed a one-off recovery script)."""
         o = self.store.get_order(okey)
         order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
@@ -125,54 +133,107 @@ class App:
                                      "version": "", "change": None})
         w = world_from(o.get("world"), run_id)
         self.worlds[pid] = w
-        conv = config.CONVERSATIONS / f"{run_id}.jsonl"
         try:
-            self._set(okey, state="discovering", stage="discovering", note="reading brief and asking people")
-            if w.real:
-                tools = await w.list_all_tools()
-                dump_schemas(config.DOCS / f"world_tools_{run_id}.json", tools)
-                self._check_tools(w, run_id)
-                brief = await w.call("view", {}, kind="factory")
-                dump_schemas(config.DOCS / f"brief_{run_id}.json", brief)
-                people = self._people(brief)            # brief.personas[].id: rosa, tomas, ivy, sam
-                from .discovery import run_discovery
-                disc = await run_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {}, people,
-                                           POLICY_V1)
-                p = self.store.get_product(pid)
-                p["overrides"] = disc["overrides"]
-                p["discovery_gaps"] = disc["not_implemented"]
-                self.store.put_product(pid, p)
-                self._set(okey, note=f"asked {disc['asked']} questions; overrides {disc['overrides'] or 'none'}")
-            self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
-            self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
-            from .selfcheck import run_selfcheck
-            ok, report = await run_selfcheck()
-            (config.LOGS / f"selfcheck_{run_id}.json").write_text(json.dumps(report, indent=1))
-            if not ok:
-                log.error("SELFCHECK FAILED: %s", [r for r in report if not r["ok"]])
-            self._set(okey, state="deploying", stage="deploying", note=f"selfcheck {'passed' if ok else 'had failures'}")
-            release = {"product_id": pid, "version": "1.0.0", "notes": "refund desk v1, R1-R12, policy v1"}
-            if w.real:
-                res = None
-                for i in range(4):
-                    try:
-                        res = await w.call("mark_build_complete", {"order_id": order_id, "release": release}, kind="factory")
-                        break
-                    except Exception as e:  # noqa: BLE001
-                        log.error("mark_build_complete attempt %d failed: %s", i + 1, e)
-                        await asyncio.sleep(2 ** i)
-                if res is None:
-                    raise RuntimeError("mark_build_complete failed")
-                jsonl(config.LOGS / f"releases_{run_id}.jsonl", {"order_id": order_id, "release": release, "result": res})
-            p = self.store.get_product(pid)
-            p["version"] = "1.0.0"
-            self.store.put_product(pid, p)
-            self._release_line(run_id, order_id, pid, "1.0.0", "refund desk v1, R1-R12, policy v1",
-                               "" if w.real else "synthetic world (contract check)")
-            self._set(okey, state="live", stage="live", note="refund desk live", release="1.0.0")
+            await asyncio.wait_for(self._build_v1(okey, w), BUILD_WATCHDOG_S)
+            return
+        except asyncio.TimeoutError:
+            reason = f"build not released after {BUILD_WATCHDOG_S:.0f} s (stage {self.store.get_order(okey).get('stage')})"
+            log.error("BUILD WATCHDOG %s: %s; releasing 1.0.0 on a fresh factory connection", order_id, reason)
+            jsonl(config.LOGS / f"build_watchdog_{run_id}.jsonl", {"t": time.time(), "order_id": order_id,
+                                                                     "reason": reason, "fallback": "release 1.0.0"})
         except Exception as e:  # noqa: BLE001
             log.error("order %s failed: %s\n%s", order_id, e, traceback.format_exc())
             self._set(okey, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
+            return
+        if w.real:
+            w._retire("factory")          # the stuck connection is closed later by its own owner task
+        try:
+            await asyncio.wait_for(self._release_v1(okey, w, fallback=reason), RELEASE_FALLBACK_S)
+        except Exception as e:  # noqa: BLE001  (incl. TimeoutError)
+            log.error("BUILD WATCHDOG fallback for %s failed: %s", order_id, e)
+            self._set(okey, state="failed", stage="failed", note=f"watchdog fallback failed: {type(e).__name__}")
+
+    async def _discover(self, okey: str, w: World):
+        """Discovery phase. Never fails the build: errors and the deadline are logged and the build goes on."""
+        o = self.store.get_order(okey)
+        order_id, run_id, pid = o["order_id"], o.get("run_id") or "norun", o["product_id"]
+        self._set(okey, state="discovering", stage="discovering", note="reading brief and asking people")
+        if not w.real:
+            return
+        try:
+            tools = await w.list_all_tools()
+            dump_schemas(config.DOCS / f"world_tools_{run_id}.json", tools)
+            self._check_tools(w, run_id)
+            brief = await w.call("view", {}, kind="factory")
+            dump_schemas(config.DOCS / f"brief_{run_id}.json", brief)
+            people = self._people(brief)            # brief.personas[].id: rosa, tomas, ivy, sam
+            from .discovery import run_discovery
+            # soft deadline inside discovery (keeps the answers so far); hard cut here as a backstop
+            disc = await asyncio.wait_for(
+                run_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {}, people, POLICY_V1,
+                              deadline_s=DISCOVERY_DEADLINE_S),
+                DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)
+        except asyncio.TimeoutError:
+            log.error("DISCOVERY CUT (hard): no result after %.0f s; building with the written policy, no overrides",
+                      DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)
+            self._set(okey, note="discovery cut at the deadline; policy v1 without overrides")
+            return
+        except Exception as e:  # noqa: BLE001
+            log.error("DISCOVERY FAILED (%s: %s); building with the written policy, no overrides",
+                      type(e).__name__, str(e)[:300])
+            self._set(okey, note=f"discovery failed ({type(e).__name__}); policy v1 without overrides")
+            return
+        p = self.store.get_product(pid)
+        p["overrides"] = disc["overrides"]
+        p["discovery_gaps"] = disc["not_implemented"]
+        self.store.put_product(pid, p)
+        self._set(okey, note=f"asked {disc['asked']} questions{' (cut at deadline)' if disc.get('cut') else ''}; "
+                             f"overrides {disc['overrides'] or 'none'}")
+
+    async def _build_v1(self, okey: str, w: World):
+        run_id = self.store.get_order(okey).get("run_id") or "norun"
+        await self._discover(okey, w)
+        self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
+        self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
+        from . import selfcheck
+        ok, report = await selfcheck.run_selfcheck()
+        (config.LOGS / f"selfcheck_{run_id}.json").write_text(json.dumps(report, indent=1))
+        if not ok:
+            log.error("SELFCHECK FAILED: %s", [r for r in report if not r["ok"]])
+        self._set(okey, state="deploying", stage="deploying", note=f"selfcheck {'passed' if ok else 'had failures'}")
+        await self._release_v1(okey, w)
+
+    async def _release_v1(self, okey: str, w: World, fallback: str = ""):
+        """mark_build_complete for 1.0.0 (at most once per order), then record it."""
+        o = self.store.get_order(okey)
+        if o.get("release"):
+            return
+        order_id, run_id, pid = o["order_id"], o.get("run_id") or "norun", o["product_id"]
+        notes = "refund desk v1, R1-R12, policy v1" + (" (watchdog fallback)" if fallback else "")
+        release = {"product_id": pid, "version": "1.0.0", "notes": notes}
+        if w.real:
+            res = None
+            for i in range(4):
+                try:
+                    res = await w.call("mark_build_complete", {"order_id": order_id, "release": release}, kind="factory")
+                    break
+                except Exception as e:  # noqa: BLE001
+                    log.error("mark_build_complete attempt %d failed: %s", i + 1, e)
+                    if "already" in str(e).lower():     # a cancelled earlier attempt did land
+                        res = {"note": "already complete", "error": str(e)[:300]}
+                        break
+                    await asyncio.sleep(2 ** i)
+            if res is None:
+                raise RuntimeError("mark_build_complete failed")
+            jsonl(config.LOGS / f"releases_{run_id}.jsonl", {"order_id": order_id, "release": release, "result": res,
+                                                              "fallback": fallback or None})
+        p = self.store.get_product(pid)
+        p["version"] = "1.0.0"
+        self.store.put_product(pid, p)
+        self._release_line(run_id, order_id, pid, "1.0.0", notes,
+                           "" if w.real else "synthetic world (contract check)")
+        self._set(okey, state="live", stage="live", note="refund desk live" + (f"; {fallback}" if fallback else ""),
+                  release="1.0.0")
 
     async def _change(self, okey: str):
         o = self.store.get_order(okey)

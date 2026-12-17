@@ -6,7 +6,7 @@ mark_build_complete; anything else is logged as "NOT IMPLEMENTED" for a person t
 """
 from __future__ import annotations
 
-import logging, re, time
+import asyncio, logging, re, time
 
 from . import config
 from .redact import jsonl
@@ -123,18 +123,42 @@ def extract_params(tag: str, ans: str) -> dict:
     return out
 
 
-async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list[str], base_policy) -> dict:
-    """Ask questions, read the policy page, return {"overrides": {...}, "not_implemented": [...]}."""
+async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list[str], base_policy,
+                        deadline_s: float | None = None) -> dict:
+    """Ask questions, read the policy page, return {"overrides": {...}, "not_implemented": [...], "cut": bool}.
+
+    deadline_s: overall budget. Once it is spent no new question is asked and an in-flight one is abandoned;
+    the decisions are made from the answers so far (run 3: discovery must never block mark_build_complete)."""
     conv = config.CONVERSATIONS / f"{run_id}.jsonl"
     asked, overrides, notes = 0, {}, []
+    loop = asyncio.get_running_loop()
+    t_end = loop.time() + deadline_s if deadline_s else None
+    cut = {"at": None}
+
+    def left() -> float | None:
+        return None if t_end is None else t_end - loop.time()
+
+    async def bounded(coro):
+        """Run one world call within what is left of the deadline (TimeoutError when spent)."""
+        rem = left()
+        if rem is not None and rem <= 0:
+            coro.close()
+            raise asyncio.TimeoutError
+        return await (asyncio.wait_for(coro, rem) if rem is not None else coro)
 
     async def ask(pid, tag, q):
         nonlocal asked
         if asked >= MAX_QUESTIONS:
             return None
+        if left() is not None and left() <= 0:
+            cut["at"] = cut["at"] or asked
+            return None
         asked += 1
         try:
-            a = await w.call("ask_person", {"person": pid, "question": q[:500]}, kind="factory", timeout=60)
+            a = await bounded(w.call("ask_person", {"person": pid, "question": q[:500]}, kind="factory", timeout=60))
+        except asyncio.TimeoutError:
+            cut["at"] = cut["at"] or asked
+            a = {"error": "discovery deadline reached; question abandoned"}
         except Exception as e:  # noqa: BLE001
             a = {"error": str(e)[:300]}
         txt = answer_text(a)
@@ -144,16 +168,22 @@ async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list
 
     # 1. the written policy
     try:
-        pl = await w.call("policy_list", {}, kind="factory")
+        pl = await bounded(w.call("policy_list", {}, kind="factory"))
         pages = pl.get("pages") or pl.get("policies") or pl.get("items") or []
         for pg in pages[:10]:
             page_id = pg.get("id") or pg.get("page_id") if isinstance(pg, dict) else pg
             try:
-                page = await w.call("policy_read", {"page_id": page_id}, kind="factory")
+                page = await bounded(w.call("policy_read", {"page_id": page_id}, kind="factory"))
+            except asyncio.TimeoutError:
+                cut["at"] = cut["at"] or 0
+                break
             except Exception as e:  # noqa: BLE001
                 page = {"error": str(e)[:300]}
             jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "policy", "topic": f"policy:{page_id}",
                          "question": f"policy_read({page_id})", "answer": page})
+    except asyncio.TimeoutError:
+        cut["at"] = cut["at"] or 0
+        log.error("policy_list/read cut by the discovery deadline")
     except Exception as e:  # noqa: BLE001
         log.error("policy_list/read failed: %s", e)
 
@@ -206,9 +236,14 @@ async def run_discovery(w, run_id: str, order_id: str, brief: dict, people: list
         if tag == "restocking" and "restock" in txt.lower() and re.search(r"\$\s?\d|\d+\s?%", txt) \
                 and not re.search(r"\b(no|don'?t|never|not)\b[^.]{0,30}restock", txt.lower()):   # run 2: fired on R5's $8
             notes.append(f"restocking fee rule NOT IMPLEMENTED: {txt[:300]!r}")
+    if cut["at"] is not None:
+        n = (f"DISCOVERY CUT: {deadline_s:.0f} s deadline reached after {cut['at']} questions; "
+             f"decisions use the answers so far, unasked topics follow the policy page")
+        log.error(n)
+        jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "cut", "note": n})
     for n in notes:
         log.error("DISCOVERY NOT IMPLEMENTED: %s", n)
         jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "gap", "note": n})
     jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "summary",
-                 "asked": asked, "overrides": overrides})
-    return {"overrides": overrides, "not_implemented": notes, "asked": asked}
+                 "asked": asked, "overrides": overrides, "cut": cut["at"] is not None})
+    return {"overrides": overrides, "not_implemented": notes, "asked": asked, "cut": cut["at"] is not None}
