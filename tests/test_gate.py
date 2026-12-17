@@ -123,3 +123,26 @@ async def test_planted_bugs_are_caught(monkeypatch):
         assert rows[bug]["caught"], rows[bug]
     assert "approval" in rows["approval-at-limit"]["caught_by_hidden_checks"]
     assert "cap" in rows["no-cap"]["caught_by_hidden_checks"]
+
+
+@real
+async def test_product_code_run_by_the_hidden_checks_cannot_read_them(monkeypatch, tmp_path):
+    """The runner loads the checks, then locks itself to the product copy: product code imported afterwards
+    (here an engine that tries to read the checks at import) gets PermissionError, and no API key."""
+    monkeypatch.setenv("HIDDEN_CHECKS_DIR", str(REAL_CHECKS))
+    monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key-123")
+    m1, _, _ = await molds()
+    await stages.build_version(product_id=PID, run_id=RUN, version="1.0.0", mold=m1)
+    repo = ProductRepo(PID)
+    probe = repo.dir / "engine" / "__init__.py"
+    probe.write_text(
+        "import os\n"
+        f"try:\n    open({str(REAL_CHECKS / 'runner.py')!r}).read()\n    LEAK = 'read the checks'\n"
+        "except PermissionError:\n    LEAK = None\n"
+        "if LEAK or os.environ.get('GROQ_API_KEY'):\n    raise RuntimeError(f'LEAK {LEAK} key={bool(os.environ.get(\"GROQ_API_KEY\"))}')\n")
+    import subprocess
+    subprocess.run(["git", "add", "-A"], cwd=repo.dir, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "probe"], cwd=repo.dir, check=True)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo.dir, capture_output=True, text=True).stdout.strip()
+    rep = G.run_checks(repo.dir, sha, m1, "1.0.0")
+    assert rep["ok"], [r for r in rep["results"] if not r["ok"]][:2] or rep.get("error")

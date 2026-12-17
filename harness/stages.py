@@ -208,16 +208,27 @@ def implement(repo: ProductRepo, mold: dict, version: str, issues: dict, run_id:
 
 
 # ---------------------------------------------------------------------------------------------------- evaluate
-def evaluate(repo: ProductRepo) -> dict:
+def product_tests(product_dir, product_id: str = "") -> dict:
+    """A product's own tests, run as a builder: confined to the product dir by harness/sandbox.py (Landlock)."""
+    from .sandbox import SandboxUnavailable, run_builder
     t0 = time.time()
-    p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=repo.dir,
-                       capture_output=True, text=True, timeout=300)
+    try:
+        p = run_builder([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-c", "{TMP}/pytest.ini",
+                         "--rootdir", str(product_dir), "--confcutdir", str(product_dir), "tests"], product_dir,
+                        purpose="evaluate", product_id=product_id, timeout=300)
+    except SandboxUnavailable as e:
+        return {"ok": False, "passed": 0, "failed": 0, "summary": "builder sandbox unavailable: not run",
+                "time_s": round(time.time() - t0, 3), "output": str(e), "sandbox": "unavailable"}
     tail = (p.stdout.strip().splitlines() or [""])[-1]
     m = re.search(r"(\d+) passed", tail)
     f = re.search(r"(\d+) failed", tail)
     return {"ok": p.returncode == 0, "passed": int(m.group(1)) if m else 0, "failed": int(f.group(1)) if f else 0,
             "summary": tail[:200], "time_s": round(time.time() - t0, 3),
-            "output": p.stdout[-3000:] if p.returncode else ""}
+            "output": (p.stdout + p.stderr)[-3000:] if p.returncode else "", "sandbox": "landlock"}
+
+
+def evaluate(repo: ProductRepo) -> dict:
+    return product_tests(repo.dir, repo.product_id)
 
 
 # ---------------------------------------------------------------------------------------------------- loop

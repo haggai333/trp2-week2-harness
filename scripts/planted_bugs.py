@@ -13,7 +13,7 @@ import json, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from harness import config, gate as G  # noqa: E402
+from harness import config, gate as G, stages  # noqa: E402
 
 # (id, rule, what the bug does, file, exact old text, new text)
 BUGS = [
@@ -41,10 +41,9 @@ def git(cwd, *args):
     return p.stdout.strip()
 
 
-def product_tests(d: Path) -> dict:
-    p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=d,
-                       capture_output=True, text=True, timeout=300)
-    return {"ok": p.returncode == 0, "summary": (p.stdout.strip().splitlines() or [""])[-1][:160]}
+def product_tests(d: Path, pid: str) -> dict:
+    r = stages.product_tests(d, pid)            # same sandboxed run as the evaluate stage
+    return {"ok": r["ok"], "summary": r["summary"][:160]}
 
 
 def main(pid: str = "halden-01a27ed8") -> int:
@@ -66,7 +65,7 @@ def main(pid: str = "halden-01a27ed8") -> int:
             git(d, "-c", "user.name=planted-bug", "-c", "user.email=planted@localhost", "commit", "-qam",
                 f"PLANTED BUG {bug_id}")
             sha = git(d, "rev-parse", "HEAD")
-            pt = product_tests(d)
+            pt = product_tests(d, pid)
             rep = G.run_checks(d, sha, mold, version)
         failed = [r["id"] for r in rep.get("results", []) if not r["ok"]]
         rows.append({"t": round(time.time(), 3), "bug": bug_id, "rule": rule, "what": what, "planted": True,

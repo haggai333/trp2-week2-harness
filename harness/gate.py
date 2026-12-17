@@ -73,8 +73,15 @@ def run_checks(product_dir: Path, sha: str, mold: dict, version: str, cdir: Path
         copy.mkdir()
         _export(product_dir, sha, copy)
         inp = Path(td) / "input.json"
-        inp.write_text(json.dumps({"version": version, "expected": expected, "rules": rules_of(mold, version)}))
-        p = subprocess.run([sys.executable, str(cdir / "runner.py"), str(copy), str(inp)], cwd=td,
+        from . import sandbox
+        # the runner loads the checks, then restricts itself to this copy + Python before importing product code
+        sb = {"exec": str(sandbox.LAUNCHER), "ro": sandbox.SYSTEM_RO + sandbox.python_paths() + [str(copy)],
+              "rw": ["/dev/null"], "required": True}
+        inp.write_text(json.dumps({"version": version, "expected": expected, "rules": rules_of(mold, version),
+                                   "sandbox": sb}))
+        env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": td, "TMPDIR": td, "LANG": "C.UTF-8",
+               "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"}       # no API keys reach product code
+        p = subprocess.run([sys.executable, str(cdir / "runner.py"), str(copy), str(inp)], cwd=td, env=env,
                            capture_output=True, text=True, timeout=conf().get("timeout_s", 120))
     if p.returncode:
         return {"ok": False, "error": (p.stderr or p.stdout)[-800:], "results": [], "coverage": {}, "uncovered": []}

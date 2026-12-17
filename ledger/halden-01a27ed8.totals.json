@@ -4,8 +4,8 @@
  "all": {
   "entries": 18,
   "tokens_in": 8224,
-  "tokens_out": 10063,
-  "time_s": 35.025,
+  "tokens_out": 10083,
+  "time_s": 35.077,
   "cost_usd": 0.0,
   "cost_unknown_entries": 6
  },
@@ -14,7 +14,7 @@
    "entries": 6,
    "tokens_in": 7267,
    "tokens_out": 7905,
-   "time_s": 30.385,
+   "time_s": 30.381,
    "cost_usd": 0.0,
    "cost_unknown_entries": 4
   },
@@ -22,15 +22,15 @@
    "entries": 2,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 1.173,
+   "time_s": 1.062,
    "cost_usd": 0.0,
    "cost_unknown_entries": 0
   },
   "gate": {
    "entries": 2,
    "tokens_in": 957,
-   "tokens_out": 2158,
-   "time_s": 3.379,
+   "tokens_out": 2178,
+   "time_s": 3.556,
    "cost_usd": 0.0,
    "cost_unknown_entries": 2
   },
@@ -38,7 +38,7 @@
    "entries": 4,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 0.088,
+   "time_s": 0.078,
    "cost_usd": 0.0,
    "cost_unknown_entries": 0
   },
@@ -63,8 +63,8 @@
   "1.0.0": {
    "entries": 9,
    "tokens_in": 5005,
-   "tokens_out": 7206,
-   "time_s": 20.486,
+   "tokens_out": 7226,
+   "time_s": 20.315,
    "cost_usd": 0.0,
    "cost_unknown_entries": 3
   },
@@ -72,7 +72,7 @@
    "entries": 9,
    "tokens_in": 3219,
    "tokens_out": 2857,
-   "time_s": 14.539,
+   "time_s": 14.762,
    "cost_usd": 0.0,
    "cost_unknown_entries": 3
   }
@@ -81,8 +81,8 @@
   "-": {
    "entries": 9,
    "tokens_in": 5005,
-   "tokens_out": 7206,
-   "time_s": 20.486,
+   "tokens_out": 7226,
+   "time_s": 20.315,
    "cost_usd": 0.0,
    "cost_unknown_entries": 3
   },
@@ -90,7 +90,7 @@
    "entries": 9,
    "tokens_in": 3219,
    "tokens_out": 2857,
-   "time_s": 14.539,
+   "time_s": 14.762,
    "cost_usd": 0.0,
    "cost_unknown_entries": 3
   }

@@ -102,6 +102,13 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Posted with `teamchat_post` only when a channel is known (payload `channel`, else mold field `summary_channel` from discovery); idempotency key `<run>:daily_summary:<virtual date>`; a resent request id returns the stored first answer. Otherwise the summary is in the delivery result and the log.
 * Any other `schedule.<job>`: "no scheduled job defined for the refund desk", logged, no world call, no money.
 
+## Builder isolation (17 Dec)
+* Builders: the mold's models (API calls; they see only the numbered source sentences, never files) and every command run on a product's behalf (its tests). Examiner side: `harness/gate.py` + the hidden checks.
+* `harness/sandbox.run_builder(cmd, products/<id>)` runs `harness/sandbox_exec.py`, which applies a Landlock ruleset and then execs the command: read+write `products/<id>` + a private temp dir (+ /dev/null), read+exec `/usr /lib* /bin /sbin /etc /dev /proc` and the Python install; nothing else. Environment rebuilt (PATH, HOME/TMPDIR = temp dir): no API keys or tokens. pytest gets `-c {TMP}/pytest.ini --rootdir/--confcutdir products/<id>` so it never climbs into the harness repo.
+* Each run -> `logs/builder_sandbox.jsonl` (cmd, allowed paths, exit, denied paths); a refusal logs `BUILDER DENIED <product> <purpose>: tried <path>`.
+* Gate side: the runner imports the checks, then restricts itself (same Landlock code) to the exported product copy before importing product code, with a clean environment. So product code executed by a check cannot read the checks or any key.
+* No Landlock (exit 97) -> `SandboxUnavailable`: the builder is not run, evaluate fails, no release.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.
