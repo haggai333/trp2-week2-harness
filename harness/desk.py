@@ -236,7 +236,8 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
         intent = drop_kept_items(intent, text or "")
         d: Decision = decide(run_id=run_id, ticket_id=ticket_id, order=order, intent=intent, policy=policy, today=today,
                              returns_90d=returns)
-        info.update(rules=d.rules, amount_cents=d.total_cents, policy=policy.policy_id, intent=intent,
+        info.update(rules=d.rules, amount_cents=d.total_cents, policy=policy.policy_id, policy_version=policy.version,
+                    intent=intent,
                     intent_source=src, ticket_status=d.status, offer_cents=d.offer_cents)
 
         if d.needs_approval:

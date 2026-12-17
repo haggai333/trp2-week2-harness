@@ -109,6 +109,13 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Gate side: the runner imports the checks, then restricts itself (same Landlock code) to the exported product copy before importing product code, with a clean environment. So product code executed by a check cannot read the checks or any key.
 * No Landlock (exit 97) -> `SandboxUnavailable`: the builder is not run, evaluate fails, no release.
 
+## Blue-green serving (step 7, 17 Dec)
+* `harness/deploy.py`. A slot = one loaded version: `policy/<v>.json` read with `git show v<v>:...`, the tag's commit, and checks before it may serve: engine files at the tag equal the harness's engine, policy fields known and non-negative integers, a probe decision at and above the approval limit.
+* Product record `serving = {slots: {version: slot}, live, previous, effective_from, switches: [...]}`. `install()` adds a slot beside the others and moves `live`; the caller stores it with one `put_product` (one sqlite write = the switch). `policy_for` serves tickets opened before `effective_from` from `previous`, all others from `live`.
+* v1: after the stage loop, `_release_v1` loads the v1.0.0 tag (else builtin + reason) BEFORE `mark_build_complete`; the release notes name the commit.
+* Change: `_change` builds (`_change_factory`: mold 1.1.0 -> stages -> gate) bounded by `CHANGE_BUILD_S`; ticket deliveries wait on a per-product event until the switch (bounded by `CHANGE_WAIT_S`). Slow build -> builtin slot now, `_late_slot` switches to the tag when it releases. Mold 1.1.0 with no field from the change order -> builtin ("change not understood").
+* Records: `deliveries/<run>.jsonl` and the ledger `deliver` entry carry `served_by_version` (the slot that decided the ticket, not just the live pointer), `served_by_commit`, `served_by_tag`, `served_by_source` (repo-tag | builtin); delivery entries refresh the totals file.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

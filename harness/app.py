@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 
 from . import config
 from .desk import handle_approval, handle_ticket
-from .policy import POLICY_V1, POLICY_V2
+from . import deploy
+from .policy import POLICY_V1, POLICY_V2, Policy
 from .redact import jsonl
 from .rules import parse_date, parse_dt, shop_date
 from .store import Store
@@ -24,6 +25,8 @@ DISCOVERY_DEADLINE_S = 240.0   # discovery budget: run 3 took 229 s (26 question
 DISCOVERY_GRACE_S = 30.0       # hard cut after deadline + grace if discovery itself does not stop
 BUILD_WATCHDOG_S = 420.0       # order accepted -> mark_build_complete; past this, release 1.0.0 on a fresh connection
 RELEASE_FALLBACK_S = 300.0     # the watchdog's own release attempt gets this long
+CHANGE_BUILD_S = 35.0         # change-over: mold 1.1.0 + product v1.1.0 + gate must release within this, else builtin
+CHANGE_WAIT_S = 40.0          # a ticket delivery waits at most this long for an in-progress switch (watchdog is 50 s)
 STAGES_TIMEOUT_S = 60.0        # stage loop (product repo, tests, gate) for one version; measured ~1-2 s offline
 MOLD_TIMEOUT_S = 90.0          # mold extraction after discovery (4 model calls, ~30 s measured on run 3)
 
@@ -48,6 +51,7 @@ class App:
     def __init__(self, store: Store | None = None):
         self.store = store or Store()
         self.worlds: dict[str, World] = {}
+        self.switching: dict[str, asyncio.Event] = {}     # product_id -> set when its change-over switch is done
         self.inflight: dict[str, asyncio.Task] = {}
         self.watchdogged: set[str] = set()   # deliver keys answered "deferred" by the relay watchdog
         self.bg: set[asyncio.Task] = set()
@@ -257,7 +261,14 @@ class App:
         if o.get("release"):
             return
         order_id, run_id, pid = o["order_id"], o.get("run_id") or "norun", o["product_id"]
-        notes = "refund desk v1, R1-R12, policy v1" + (" (watchdog fallback)" if fallback else "")
+        p = self.store.get_product(pid) or {}
+        if not deploy.slot_for(p, "1.0.0"):
+            ov = p.get("overrides") or {}
+            slot = self._slot_or_builtin(pid, p, "1.0.0", apply_overrides(POLICY_V1, ov, False))
+            self.store.put_product(pid, deploy.install(p, slot))
+        slot = deploy.slot_for(self.store.get_product(pid), "1.0.0")
+        served = f"commit {slot['commit'][:12]} (tag v1.0.0)" if slot.get("commit") else "harness builtin policy"
+        notes = f"refund desk v1, R1-R12, policy v1, served from {served}" + (" (watchdog fallback)" if fallback else "")
         release = {"product_id": pid, "version": "1.0.0", "notes": notes}
         if w.real:
             res = None
@@ -282,24 +293,50 @@ class App:
         self._set(okey, state="live", stage="live", note="refund desk live" + (f"; {fallback}" if fallback else ""),
                   release="1.0.0")
 
+    def _slot_or_builtin(self, pid: str, p: dict, version: str, builtin: Policy, reason: str = "") -> dict:
+        """The released tag's slot, or the harness's builtin policy with the reason it is not the tag."""
+        if (p.get("factory") or {}).get(version, {}).get("released"):
+            try:
+                slot = deploy.load_slot(pid, version)
+                log.info("SLOT LOADED %s v%s from tag %s commit %s", pid, version, slot["tag"], slot["commit"][:12])
+                return slot
+            except Exception as e:  # noqa: BLE001
+                reason = f"tag v{version} not loadable: {e}"
+        reason = reason or f"factory did not release v{version}"
+        log.error("SLOT BUILTIN %s v%s: %s", pid, version, reason)
+        return deploy.builtin_slot(builtin, reason)
+
     async def _change(self, okey: str):
+        """Blue-green change-over: build + gate v1.1.0, load it beside v1.0.0, switch with one write, report live.
+        Ticket deliveries for this product wait (bounded) for the switch, so none is served by the old version
+        after the change took effect."""
         o = self.store.get_order(okey)
         order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
+        ev = self.switching[pid] = asyncio.Event()
         try:
-            self._set(okey, state="building", stage="building", note="policy v2: 45-day holiday window, +10% late "
-                                                                       "credit, $150 approval limit")
+            self._set(okey, state="building", stage="building", note="change order: building v1.1.0 beside v1.0.0")
             p = self.store.get_product(pid) or {"product_id": pid, "run_id": run_id, "world": o.get("world")}
             if o.get("world") and not p.get("world"):
                 p["world"] = o["world"]
-            # atomic switch: one write of the product record; tickets created at/after this time use v2
-            p["change"] = {"order_id": order_id, "effective_from": str(o.get("virtual_now") or ""),
-                           "policy": "v2", "switched_wall": time.time()}
-            p["version"] = "1.1.0"
+            if not deploy.slot_for(p, "1.0.0"):   # the version being replaced must be a slot, kept for old tickets
+                p = deploy.install(p, self._slot_or_builtin(
+                    pid, p, "1.0.0", apply_overrides(POLICY_V1, p.get("overrides") or {}, False)))
+            eff = str(o.get("virtual_now") or "")
+            p["change"] = {"order_id": order_id, "effective_from": eff, "policy": "v2", "state": "building",
+                           "requested_wall": time.time()}
             self.store.put_product(pid, p)
-            self._set(okey, state="deploying", stage="deploying", note="v2 switched; reporting live")
             self._export_order(okey)
-            self._spawn(self._change_factory(okey))   # mold 1.1.0 + product v1.1.0 in the background
+            slot = await self._change_slot(okey, pid)
+            # the atomic switch: one write of the product record (new slot beside the old, live pointer moved)
+            p = deploy.install(self.store.get_product(pid), slot, effective_from=eff, change_id=order_id)
+            p["change"] = {**p["change"], "state": "switched", "switched_wall": time.time(),
+                           "slot_source": slot["source"], "commit": slot.get("commit")}
+            self.store.put_product(pid, p)
+            ev.set()
+            log.info("SWITCH %s 1.0.0 -> 1.1.0 (%s %s), effective from %s", pid, slot["source"],
+                     (slot.get("commit") or "")[:12] or slot.get("reason"), eff)
+            self._set(okey, state="deploying", stage="deploying", note=f"v1.1.0 switched ({slot['source']}); reporting live")
             w = self.world_for(pid)
             if not w.real and o.get("world"):
                 w = world_from(o.get("world"), run_id)
@@ -318,6 +355,58 @@ class App:
         except Exception as e:  # noqa: BLE001
             log.error("change %s failed: %s", order_id, e)
             self._set(okey, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
+        finally:
+            ev.set()                     # never leave deliveries waiting
+
+    async def _change_slot(self, okey: str, pid: str) -> dict:
+        """Mold 1.1.0 + product v1.1.0 + gate within CHANGE_BUILD_S -> the tag's slot. Slower: the builtin v2 slot
+        now, and the build continues; when it releases later, a second switch moves serving onto the tag."""
+        o = self.store.get_order(okey)
+        ov = (self.store.get_product(pid) or {}).get("overrides") or {}
+        builtin = apply_overrides(POLICY_V2, ov, True)
+        work = asyncio.ensure_future(self._change_factory(okey))
+        try:
+            await asyncio.wait_for(asyncio.shield(work), CHANGE_BUILD_S)
+        except asyncio.TimeoutError:
+            reason = f"factory did not release v1.1.0 within {CHANGE_BUILD_S:.0f} s"
+            self._spawn(self._late_slot(work, pid, "1.1.0", str(o.get("virtual_now") or ""), o["order_id"]))
+            return self._slot_or_builtin(pid, {}, "1.1.0", builtin, reason)
+        p = self.store.get_product(pid) or {}
+        if not self._change_understood(pid):
+            return self._slot_or_builtin(pid, {}, "1.1.0", builtin,
+                                         "mold 1.1.0 took no field from the change order (change not understood)")
+        return self._slot_or_builtin(pid, p, "1.1.0", builtin)
+
+    def _change_understood(self, pid: str) -> bool:
+        try:
+            m = json.loads((config.MOLDS / pid / "mold.json").read_text())
+            return any(str(f.get("source", "")).startswith("change_order:")
+                       for f in (m["versions"].get("1.1.0") or {}).get("fields", {}).values())
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def _late_slot(self, work, pid: str, version: str, eff: str, change_id: str):
+        """A build that missed the change-over budget: if it releases, switch from the builtin slot to the tag."""
+        try:
+            await work
+        except Exception:  # noqa: BLE001
+            return
+        p = self.store.get_product(pid) or {}
+        if not (p.get("factory") or {}).get(version, {}).get("released") or not self._change_understood(pid):
+            log.error("LATE BUILD %s v%s not released or change not understood: builtin slot stays", pid, version)
+            return
+        try:
+            slot = deploy.load_slot(pid, version)
+        except Exception as e:  # noqa: BLE001
+            log.error("LATE BUILD %s v%s not loadable (%s): builtin slot stays", pid, version, e)
+            return
+        p = self.store.get_product(pid)
+        prev = (p.get("serving") or {}).get("previous")
+        p = deploy.install(p, slot, effective_from=eff, change_id=change_id)
+        if prev:
+            p["serving"]["previous"], p["serving"]["effective_from"] = prev, eff     # same version: keep v1 for old tickets
+        self.store.put_product(pid, p)
+        log.info("SWITCH %s v%s builtin -> tag %s commit %s (late build)", pid, version, slot["tag"], slot["commit"][:12])
 
     def _export_order(self, okey: str) -> Path:
         """Order text as a file (order fields only: never the world or its tokens), so the mold can cite it."""
@@ -382,7 +471,20 @@ class App:
 
     # ------------------------------------------------------------------ deliver
     def policy_for(self, product: dict, deliver_now):
-        """v1/v2 by the ticket's opening time (UTC, offset applied) vs the change order's virtual_now."""
+        """The slot that serves a ticket: tickets opened (UTC, offset applied) before the change's effective time
+        get the previous slot, all others the live one. Products from before blue-green use the old v1/v2 pick."""
+        sv = (product or {}).get("serving")
+        if sv and sv.get("live"):
+            live = deploy.policy_of(sv["slots"][sv["live"]])
+            prev = deploy.policy_of(sv["slots"][sv["previous"]]) if sv.get("previous") in sv["slots"] else None
+            eff = parse_dt(sv.get("effective_from")) if sv.get("effective_from") else None
+
+            def pick_slot(ticket_created):
+                if prev is None or eff is None:
+                    return live
+                t = ticket_created or parse_dt(deliver_now)
+                return live if (t is None or t >= eff) else prev
+            return pick_slot
         ch = (product or {}).get("change")
         eff = parse_dt(ch.get("effective_from")) if ch else None
         ov = (product or {}).get("overrides") or {}
@@ -421,6 +523,12 @@ class App:
         pid = str(args.get("product_id") or "")
         kind = str(args.get("kind") or "")
         payload = args.get("payload") or {}
+        ev = self.switching.get(pid)
+        if ev is not None and not ev.is_set() and kind in ("ticket.created", "ticket_created", "ticket"):
+            try:                                   # a change-over is switching: serve with the switched record
+                await asyncio.wait_for(ev.wait(), CHANGE_WAIT_S)
+            except asyncio.TimeoutError:
+                log.error("DELIVER %s waited %.0f s for the switch; served by the live slot", rid, CHANGE_WAIT_S)
         product = self.store.get_product(pid)
         version = (product or {}).get("version") or "1.0.0"
         info = {}
@@ -457,6 +565,10 @@ class App:
                 # unknown kinds: acknowledge safely, no money, no world calls; logged below
                 log.warning("UNKNOWN DELIVER KIND %s payload=%s", kind, str(payload)[:300])
                 res = {"status": "handled", "summary": f"{kind}: no action needed by the refund desk; recorded, no money moved."}
+        version = res.get("policy_version") or version          # the slot that actually decided this ticket
+        slot = deploy.slot_for(product or {}, version) or {}
+        served = {"served_by_commit": slot.get("commit"), "served_by_source": slot.get("source"),
+                  "served_by_tag": slot.get("tag")}
         real = {"request_id": rid, "status": res["status"], "served_by_version": version,
                 "summary": str(res.get("summary", ""))[:2000]}
         dk = self._dkey(args, run_id)
@@ -472,16 +584,16 @@ class App:
               {"time": time.time(), "request_id": rid, "kind": kind, "ticket_id": payload.get("ticket_id"),
                "status": real["status"], "answered_status": out["status"], "watchdog_deferred": late,
                "elapsed_s": round(time.time() - t_start, 1) if t_start else None,
-               "served_by_version": real["served_by_version"], "rules": info.get("rules"),
+               "served_by_version": real["served_by_version"], **served, "rules": info.get("rules"),
                "amount_cents": info.get("amount_cents"), "ticket_status": info.get("ticket_status"),
                "policy": info.get("policy"), "intent_source": info.get("intent_source"), "summary": real["summary"],
                "virtual_now": args.get("virtual_now")})
         if product:
             self._ledger_delivery(pid, product, version, rid, kind, real["status"], calls,
-                                  time.time() - t_start if t_start else 0.0, payload.get("ticket_id"))
+                                  time.time() - t_start if t_start else 0.0, payload.get("ticket_id"), served)
         return out
 
-    def _ledger_delivery(self, pid, product, version, rid, kind, status, calls, elapsed, ticket_id):
+    def _ledger_delivery(self, pid, product, version, rid, kind, status, calls, elapsed, ticket_id, served=None):
         """One ledger entry per delivery: the version that served it, its model calls (tokens, cost) and time."""
         try:
             from .ledger import Ledger
@@ -492,7 +604,11 @@ class App:
                             model=sm["model"], tokens_in=sm["tokens_in"], tokens_out=sm["tokens_out"],
                             cost_usd=sm["model_cost_usd"], time_s=elapsed, request_id=rid, kind=kind, status=status,
                             ticket_id=ticket_id, model_calls=sm["model_calls"], model_errors=sm["model_errors"],
+                            commit=(served or {}).get("served_by_commit"),
+                            served_by_source=(served or {}).get("served_by_source"),
                             note=f"{kind} {status}")
+            from .ledger import write_totals
+            write_totals(pid)                       # totals are recomputed, never left stale
         except Exception as e:  # noqa: BLE001  (a record must never break a delivery)
             log.error("LEDGER DELIVERY RECORD FAILED %s: %s", rid, e)
 

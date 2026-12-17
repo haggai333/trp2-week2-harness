@@ -101,6 +101,12 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
         for e in rows:
             if e.get("stage") == "release" and (e.get("version"), e.get("commit")) not in passed:
                 errs.append(f"release v{e.get('version')} {str(e.get('commit'))[:10]} has no passing gate record in {gp.name}")
+    # deliveries: a delivery served from a repo tag names the released commit of the version it names
+    released = {(e.get("version"), e.get("commit")) for e in rows if e.get("stage") == "release"}
+    for e in rows:
+        if e.get("stage") == "deliver" and e.get("commit") and (e.get("version"), e["commit"]) not in released:
+            errs.append(f"delivery {e.get('request_id')} says v{e.get('version')} commit {e['commit'][:12]}, "
+                        f"which is not that version's release")
     return errs
 
 
