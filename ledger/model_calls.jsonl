@@ -1,0 +1,2 @@
+{"t": 1797509980.826, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.84, "tokens_in": 447, "tokens_out": 954, "cost_usd": null}
+{"t": 1797509982.923, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.33, "tokens_in": 510, "tokens_out": 942, "cost_usd": null}

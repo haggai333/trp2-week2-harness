@@ -1,0 +1,16 @@
+{
+ "note": "Examiner side of the factory (harness/gate.py). The builders are the stage loop (harness/stages.py) and the models that built the mold (mold.extracted_by); neither reads the checks.",
+ "checks_dir": "~/factory-hidden-checks",
+ "checks_dir_env": "HIDDEN_CHECKS_DIR",
+ "checks_repo_later": "private GitHub repo in the owner's account, read with HIDDEN_CHECKS_TOKEN (read-only); the bot account has no access",
+ "examiner_models": [
+  "groq/openai/gpt-oss-20b",
+  "gemini/gemini-3.1-flash-lite",
+  "gemini/gemini-3.5-flash-lite",
+  "groq/openai/gpt-oss-120b"
+ ],
+ "examiner_rule": "the examiner tries, in order, every model in examiner_models that did NOT build this product's mold (any version); if none is distinct or all fail, the model review is skipped and the record says so",
+ "examiner_task": "for each mold field the code reads, judge whether the quoted source sentence states that value; a 'contradicts' verdict on a money/number field blocks the release",
+ "gate_rule": "release only if every matched hidden check passes (money checks run twice: same decision, same amounts, same idempotency keys) and the examiner finds no contradiction; rules without a check are recorded as coverage gaps",
+ "timeout_s": 120
+}

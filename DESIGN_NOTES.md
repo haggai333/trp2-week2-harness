@@ -89,6 +89,14 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * `harness/results.py` renders RESULTS.md from the ledger: totals per stage / version / change order / delivery, and per routing change the 20 calls before vs after (error rate, mean time, cost per call, models). `scripts/ledger_check.py` re-renders and fails on any difference.
 * Prices: `ledger/prices.json`; only `"verified": true` entries are used, otherwise cost is null ("unknown"), never estimated.
 
+## Gate: examiner + hidden checks (step 6, 17 Dec)
+* Builders: the stage loop (`harness/stages.py`) and the mold's models. Examiner side: `harness/gate.py` + the hidden checks in `~/factory-hidden-checks` (own git repo; path from `config/examiner.json`, env `HIDDEN_CHECKS_DIR`). The stage loop only receives `gate` as a callable.
+* For each version: export the product commit (`git archive`) to a temp dir, run `runner.py <copy> <input.json>` in a subprocess. Input = version, the mold's values for that version (expected), and the rules (policy-page lines with a rule id + the change order). Checks run the product's own engine copy against what the mold says.
+* Money checks run twice: same money actions, same amounts, same idempotency keys, and keys unique inside one decision. A rule no check covers is "uncovered" in the record.
+* Examiner model: first configured model that did not build the mold reviews each cited code field ("supports / contradicts / unclear"); a contradiction on a number blocks only when a second distinct examiner confirms it (D9).
+* Release only if every matched check passes and no confirmed contradiction. Record: `ledger/gate_<product>.jsonl` (checks commit, results, coverage, examiner verdicts, decision) + a `gate` ledger entry.
+* `scripts/planted_bugs.py`: six one-line mutations on temp clones (approval at limit, no cap, changing idempotency key, label fee skipped, gift refunded, holiday window shifted) -> `ledger/planted_bugs.md` (generated): which checks caught each one, and whether the product's own tests did.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

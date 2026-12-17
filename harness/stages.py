@@ -263,7 +263,7 @@ async def build_version(*, product_id: str, run_id: str, version: str, mold: dic
     if not ev["ok"]:
         return result
     if gate is not None:
-        g = await gate(repo, mold, version, head, led)
+        g = await gate(repo, mold, version, head, led, change=cid)
         result["gate"] = g
         if not g.get("release"):
             return result

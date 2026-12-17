@@ -96,7 +96,6 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
     return errs
 
 
-NOT_PRODUCTS = {"model_calls", "routing"}
 
 
 def check_results() -> list[str]:
@@ -109,7 +108,7 @@ def check_results() -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    ids = argv or sorted(p.stem for p in config.LEDGER.glob("*.jsonl") if p.stem not in NOT_PRODUCTS)
+    ids = argv or L.product_ids()
     bad = 0
     errs = check_results()
     print(f"{'OK  ' if not errs else 'FAIL'} RESULTS.md" + "".join(f"\n     - {e}" for e in errs))

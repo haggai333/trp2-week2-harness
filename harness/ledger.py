@@ -15,7 +15,17 @@ from pathlib import Path
 
 from . import config
 
-STAGES = ("analyse", "plan", "implement", "evaluate", "release", "deliver")
+NOT_PRODUCT_LEDGERS = ("model_calls", "routing", "planted_bugs")     # plus gate_<product>: other records in ledger/
+
+
+def product_ids(root=None) -> list[str]:
+    """Product ledgers in ledger/ (everything that is not one of the other records)."""
+    from . import config
+    return sorted(p.stem for p in (root or config.LEDGER).glob("*.jsonl")
+                  if p.stem not in NOT_PRODUCT_LEDGERS and not p.stem.startswith("gate_"))
+
+
+STAGES = ("analyse", "plan", "implement", "evaluate", "gate", "release", "deliver")
 NUMS = ("tokens_in", "tokens_out", "cost_usd", "time_s")
 
 

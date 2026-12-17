@@ -49,7 +49,7 @@ async def test_halden_replay_releases_both_versions_and_every_commit_matches_the
     assert r1["released"] and r2["released"]
     assert r1["evaluate"]["ok"] and r2["evaluate"]["passed"] > r1["evaluate"]["passed"]
     rows = L.Ledger(PID).entries()
-    assert {r["stage"] for r in rows} == set(L.STAGES) - {"deliver"}       # no deliveries offline
+    assert {r["stage"] for r in rows} == set(L.STAGES) - {"deliver", "gate"}   # offline, no gate here
     rel = {r["version"]: r["commit"] for r in rows if r["stage"] == "release"}
     assert rel == {"1.0.0": r1["commit"], "1.1.0": r2["commit"]}
     assert repo.tags() == {"v1.0.0": r1["commit"], "v1.1.0": r2["commit"]}
@@ -102,7 +102,7 @@ async def test_failed_product_tests_or_gate_refusal_mean_no_release(monkeypatch)
     assert not r["released"] and ProductRepo("p-fail").tags() == {}
     assert not any(e["stage"] == "release" for e in L.Ledger("p-fail").entries())
 
-    async def refuse(*_a):
+    async def refuse(*_a, **_k):
         return {"release": False, "why": "hidden check failed"}
     r = await stages.build_version(product_id="p-gate", run_id="r", version="1.0.0",
                                    mold={**m1, "product_id": "p-gate"}, gate=refuse)

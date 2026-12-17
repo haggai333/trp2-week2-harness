@@ -2,19 +2,19 @@
  "product_id": "halden-01a27ed8",
  "computed_from": "halden-01a27ed8.jsonl",
  "all": {
-  "entries": 16,
-  "tokens_in": 7267,
-  "tokens_out": 7905,
-  "time_s": 31.689,
+  "entries": 18,
+  "tokens_in": 8224,
+  "tokens_out": 9801,
+  "time_s": 34.975,
   "cost_usd": 0.0,
-  "cost_unknown_entries": 4
+  "cost_unknown_entries": 6
  },
  "per_stage": {
   "analyse": {
    "entries": 6,
    "tokens_in": 7267,
    "tokens_out": 7905,
-   "time_s": 30.386,
+   "time_s": 30.382,
    "cost_usd": 0.0,
    "cost_unknown_entries": 4
   },
@@ -22,15 +22,23 @@
    "entries": 2,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 1.215,
+   "time_s": 1.08,
    "cost_usd": 0.0,
    "cost_unknown_entries": 0
+  },
+  "gate": {
+   "entries": 2,
+   "tokens_in": 957,
+   "tokens_out": 1896,
+   "time_s": 3.431,
+   "cost_usd": 0.0,
+   "cost_unknown_entries": 2
   },
   "implement": {
    "entries": 4,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 0.088,
+   "time_s": 0.082,
    "cost_usd": 0.0,
    "cost_unknown_entries": 0
   },
@@ -53,38 +61,38 @@
  },
  "per_version": {
   "1.0.0": {
-   "entries": 8,
-   "tokens_in": 4558,
-   "tokens_out": 6252,
-   "time_s": 18.822,
+   "entries": 9,
+   "tokens_in": 5005,
+   "tokens_out": 7206,
+   "time_s": 20.721,
    "cost_usd": 0.0,
-   "cost_unknown_entries": 2
+   "cost_unknown_entries": 3
   },
   "1.1.0": {
-   "entries": 8,
-   "tokens_in": 2709,
-   "tokens_out": 1653,
-   "time_s": 12.867,
+   "entries": 9,
+   "tokens_in": 3219,
+   "tokens_out": 2595,
+   "time_s": 14.254,
    "cost_usd": 0.0,
-   "cost_unknown_entries": 2
+   "cost_unknown_entries": 3
   }
  },
  "per_change": {
   "-": {
-   "entries": 8,
-   "tokens_in": 4558,
-   "tokens_out": 6252,
-   "time_s": 18.822,
+   "entries": 9,
+   "tokens_in": 5005,
+   "tokens_out": 7206,
+   "time_s": 20.721,
    "cost_usd": 0.0,
-   "cost_unknown_entries": 2
+   "cost_unknown_entries": 3
   },
   "halden-change-1": {
-   "entries": 8,
-   "tokens_in": 2709,
-   "tokens_out": 1653,
-   "time_s": 12.867,
+   "entries": 9,
+   "tokens_in": 3219,
+   "tokens_out": 2595,
+   "time_s": 14.254,
    "cost_usd": 0.0,
-   "cost_unknown_entries": 2
+   "cost_unknown_entries": 3
   }
  }
 }
