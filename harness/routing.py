@@ -1,6 +1,7 @@
 """Model routing records (PLAN_FINALS step 8).
 
-* ledger/model_calls.jsonl: every model call: t, purpose (intent | mold), model, ok, error, time_s, tokens, cost.
+* ledger/model_calls.jsonl: every model call: t, purpose (intent | mold | examiner), model, ok, error, time_s, tokens,
+                            list_price_usd (verified list price) and billed_usd (free tier = 0).
 * ledger/routing.jsonl:     every routing change: t, from, to, reason (e.g. a 429 puts Groq on cooldown, so traffic
                             goes to Gemini until the reset; the cooldown ends, so traffic goes back to Groq).
 * A per-delivery collector (contextvar) sums the calls made while one deliver is handled, for its ledger entry.
@@ -11,7 +12,7 @@ from __future__ import annotations
 import contextvars, json, time
 
 from . import config
-from .ledger import cost_usd
+from .ledger import billed_usd, list_price_usd
 
 _collector: contextvars.ContextVar[list | None] = contextvars.ContextVar("model_calls", default=None)
 _away: dict[str, dict] = {}     # provider -> the change that moved traffic away from it (until its cooldown ends)
@@ -34,7 +35,8 @@ def record_call(purpose: str, model: str, ok: bool, time_s: float, tokens_in: in
                 error: str = "") -> dict:
     rec = {"t": round(time.time(), 3), "purpose": purpose, "model": model, "ok": ok, "error": error[:200],
            "time_s": round(time_s, 3), "tokens_in": int(tokens_in), "tokens_out": int(tokens_out),
-           "cost_usd": cost_usd(model, tokens_in, tokens_out) if ok else 0.0}
+           "list_price_usd": list_price_usd(model, tokens_in, tokens_out) if ok else 0.0}
+    rec["billed_usd"] = billed_usd(model, rec["list_price_usd"]) if ok else 0.0
     _append("model_calls.jsonl", rec)
     c = _collector.get()
     if c is not None:
@@ -63,8 +65,11 @@ def back_if_cooled(provider: str, cooling: bool, to: str, frm: str) -> None:
 
 def summarise(calls: list) -> dict:
     models = sorted({c["model"] for c in calls if c["ok"]})
-    costs = [c["cost_usd"] for c in calls]
+
+    def total(k):
+        xs = [c.get(k) for c in calls]
+        return None if any(x is None for x in xs) else round(sum(xs), 8)
     return {"model": "+".join(models) or "none", "tokens_in": sum(c["tokens_in"] for c in calls),
             "tokens_out": sum(c["tokens_out"] for c in calls), "model_calls": len(calls),
             "model_errors": sum(not c["ok"] for c in calls),
-            "model_cost_usd": None if any(x is None for x in costs) else round(sum(costs), 8)}
+            "list_price_usd": total("list_price_usd"), "billed_usd": total("billed_usd")}

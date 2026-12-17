@@ -1,12 +1,25 @@
 {
- "note": "USD per 1M tokens, standard paid tier. harness/ledger.py uses ONLY entries with \"verified\": true; until an entry is verified against the provider's own pricing page, its cost is recorded as unknown (null), never estimated. To verify: open the official page, compare, set verified true, read (date) and page_quote, then rebuild the ledger (scripts/halden_replay.py --fresh).",
- "checked": "2026-12-17: groq.com/pricing returned the homepage (no table); ai.google.dev pricing redirected to aistudio.google.com/docs/pricing and the Flash-Lite rows were only seen in a summary, not verbatim. Search results disagree for Groq (0.15/0.60, 0.15/0.75 at launch, or 0.33/0.71 reported from 1 Dec 2026).",
+ "note": "USD per 1M tokens, standard paid tier (list prices). harness/ledger.py uses ONLY entries with \"verified\": true; an unverified or missing model's list price is recorded as unknown (null), never estimated. Every call records two figures: list_price_usd (tokens x these prices) and billed_usd (what the provider actually bills under the tier in \"billing\": free tier = 0).",
+ "retrieved": "2026-12-17",
+ "verified_by": "Haggai, from the providers' own pricing pages on 17 Dec 2026 (the harness could not read groq.com/pricing or the Gemini page itself earlier that day)",
  "models": {
-  "groq/openai/gpt-oss-120b": {"in_per_mtok": 0.15, "out_per_mtok": 0.60, "verified": false,
-   "source": "https://groq.com/pricing (not readable 17 Dec); candidate from aggregators; one report says 0.33/0.71 since 1 Dec 2026"},
-  "gemini/gemini-3.1-flash-lite": {"in_per_mtok": 0.25, "out_per_mtok": 1.50, "verified": false,
-   "source": "https://aistudio.google.com/docs/pricing (summary, not verbatim); output includes thinking tokens"},
-  "gemini/gemini-3.5-flash-lite": {"in_per_mtok": 0.30, "out_per_mtok": 2.50, "verified": false,
-   "source": "https://aistudio.google.com/docs/pricing (summary, not verbatim); output includes thinking tokens"}
+  "groq/openai/gpt-oss-120b": {"in_per_mtok": 0.33, "out_per_mtok": 0.71, "verified": true,
+   "source": "https://console.groq.com/docs/models", "retrieved": "2026-12-17",
+   "note": "Groq raised prices on 1 Dec 2026; older $0.15/$0.60 figures are outdated"},
+  "groq/openai/gpt-oss-20b": {"in_per_mtok": 0.17, "out_per_mtok": 0.36, "verified": true,
+   "source": "https://console.groq.com/docs/models", "retrieved": "2026-12-17"},
+  "gemini/gemini-3.1-flash-lite": {"in_per_mtok": 0.25, "out_per_mtok": 1.50, "verified": true,
+   "source": "https://ai.google.dev/gemini-api/docs/pricing", "retrieved": "2026-12-17",
+   "note": "paid tier; free tier 0"},
+  "gemini/gemini-3.5-flash-lite": {"in_per_mtok": null, "out_per_mtok": null, "verified": false,
+   "source": "https://ai.google.dev/gemini-api/docs/pricing", "retrieved": "2026-12-17",
+   "note": "not listed on Google's pricing page: list price unknown"},
+  "gemini/gemini-flash-lite-latest": {"in_per_mtok": null, "out_per_mtok": null, "verified": false,
+   "source": "https://ai.google.dev/gemini-api/docs/pricing", "retrieved": "2026-12-17",
+   "note": "not listed on Google's pricing page: list price unknown"}
+ },
+ "billing": {
+  "groq": {"tier": "free", "billed_usd": 0, "note": "our Groq key is on the free tier"},
+  "gemini": {"tier": "free", "billed_usd": 0, "note": "our Gemini key is on the free tier (Google: free tier 0)"}
  }
 }

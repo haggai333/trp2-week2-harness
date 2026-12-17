@@ -602,7 +602,7 @@ class App:
             ch = (product.get("change") or {}).get("order_id") if version != "1.0.0" else None
             Ledger(pid).add(run_id=product.get("run_id") or "norun", version=version, change=ch, stage="deliver",
                             model=sm["model"], tokens_in=sm["tokens_in"], tokens_out=sm["tokens_out"],
-                            cost_usd=sm["model_cost_usd"], time_s=elapsed, request_id=rid, kind=kind, status=status,
+                            list_price_usd=sm["list_price_usd"], billed_usd=sm["billed_usd"], time_s=elapsed, request_id=rid, kind=kind, status=status,
                             ticket_id=ticket_id, model_calls=sm["model_calls"], model_errors=sm["model_errors"],
                             commit=(served or {}).get("served_by_commit"),
                             served_by_source=(served or {}).get("served_by_source"),

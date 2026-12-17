@@ -14,17 +14,36 @@ LC = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(LC)
 
 
-def prices(verified: bool):
+def prices(verified: bool, free: bool = False):
     (config.LEDGER / "prices.json").write_text(json.dumps({"models": {
-        "groq/m": {"in_per_mtok": 1.0, "out_per_mtok": 2.0, "verified": verified}}}))
+        "groq/m": {"in_per_mtok": 1.0, "out_per_mtok": 2.0, "verified": verified, "source": "https://example/p"}},
+        "billing": {"groq": {"tier": "free", "billed_usd": 0}} if free else {}}))
 
 
 def test_unverified_prices_are_never_used():
     prices(False)
-    assert L.cost_usd("groq/m", 1_000_000, 1_000_000) is None
+    assert L.list_price_usd("groq/m", 1_000_000, 1_000_000) is None
     prices(True)
-    assert L.cost_usd("groq/m", 1_000_000, 1_000_000) == 3.0
-    assert L.cost_usd("none", 5, 5) == 0.0
+    assert L.list_price_usd("groq/m", 1_000_000, 1_000_000) == 3.0
+    assert L.billed_usd("groq/m", 3.0) == 3.0                     # no free tier recorded: billed = list price
+    assert L.list_price_usd("none", 5, 5) == 0.0
+
+
+def test_free_tier_bills_zero_but_the_list_price_is_still_recorded():
+    prices(True, free=True)
+    rec = routing.record_call("intent", "groq/m", True, 1.0, 1_000_000, 0)
+    assert (rec["list_price_usd"], rec["billed_usd"]) == (1.0, 0.0)
+    e = L.Ledger("p9").add(run_id="r", version="1.0.0", stage="analyse", model="groq/m", tokens_in=2_000_000)
+    assert (e["list_price_usd"], e["billed_usd"]) == (2.0, 0.0)
+    L.write_totals("p9")
+    assert LC.check("p9") == []
+    text = results.render()
+    assert "list price $2.000000, billed $0.000000" in text and "https://example/p" in text
+    rows = [json.loads(l) for l in (config.LEDGER / "p9.jsonl").read_text().splitlines()]
+    rows[0]["billed_usd"] = 2.0                                   # claims we were billed on a free tier
+    (config.LEDGER / "p9.jsonl").write_text(json.dumps(rows[0]) + "\n")
+    L.write_totals("p9")
+    assert any("tier" in x for x in LC.check("p9"))
 
 
 def test_delivery_entry_sums_its_model_calls_and_time():
@@ -38,7 +57,8 @@ def test_delivery_entry_sums_its_model_calls_and_time():
     e = L.Ledger("p1").entries()[-1]
     assert (e["stage"], e["version"], e["change"], e["model"]) == ("deliver", "1.1.0", "chg-1", "groq/m")
     assert (e["tokens_in"], e["tokens_out"], e["model_calls"], e["model_errors"]) == (1000, 500, 2, 1)
-    assert e["cost_usd"] == round(1000 * 1 / 1e6 + 500 * 2 / 1e6, 8) and e["time_s"] == 9.7
+    assert e["list_price_usd"] == round(1000 * 1 / 1e6 + 500 * 2 / 1e6, 8) and e["time_s"] == 9.7
+    assert e["billed_usd"] == e["list_price_usd"]                 # no free tier in this test's prices
     assert LC.check("p1") == []
 
 
@@ -82,7 +102,7 @@ def test_results_measure_each_routing_change_and_check_catches_edits():
         routing.record_call("intent", "gemini/x", True, 2.0, 100, 10)    # after: no errors, 2 s
     text = results.render()
     assert "| groq | gemini | 429 from groq | 3 calls, errors 1/3, mean 10.00 s" in text
-    assert "2 calls, errors 0/2, mean 2.00 s" in text
+    assert "2 calls, errors 0/2, mean 2.00 s, list price unknown" in text      # gemini/x has no verified price
     results.write_results()
     assert LC.check_results() == []
     config.RESULTS_MD.write_text(config.RESULTS_MD.read_text().replace("errors 1/3", "errors 0/3"))

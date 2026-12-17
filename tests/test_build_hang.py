@@ -49,7 +49,7 @@ async def test_three_ask_person_timeouts_and_retire_still_reach_mark_build_compl
     caplog.set_level(logging.INFO)
     with FakeMCPWorld(ask_hangs=True) as fw:
         app = await _build(fw)
-        st = await _wait_live(app, 30)
+        st = await _wait_live(app, 90)   # returns as soon as live; the stage loop runs before release (slow under load)
         await asyncio.sleep(0.5)                                  # let the retired connections close
         names = fw.names()
         assert names.count("ask_person") == 3                     # the three hung questions were asked
@@ -75,7 +75,7 @@ async def test_discovery_deadline_cuts_discovery_and_logs_fallback(fast, monkeyp
     caplog.set_level(logging.INFO)
     with FakeMCPWorld(ask_hangs=True) as fw:
         app = await _build(fw)
-        st = await _wait_live(app, 20)
+        st = await _wait_live(app, 90)
         assert "mark_build_complete" in fw.names()
         assert st["state"] == "live", st
         assert "DISCOVERY CUT" in caplog.text
@@ -94,7 +94,7 @@ async def test_build_watchdog_releases_with_logged_fallback(fast, monkeypatch, c
     caplog.set_level(logging.INFO)
     with FakeMCPWorld(ask_hangs=False) as fw:
         app = await _build(fw)
-        st = await _wait_live(app, 20)
+        st = await _wait_live(app, 90)
         assert st["state"] == "live" and st["release"] == "1.0.0", st
         assert fw.names().count("mark_build_complete") == 1
         assert "BUILD WATCHDOG" in caplog.text

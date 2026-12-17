@@ -3,7 +3,8 @@
 Every factory step writes one entry:
   seq, t, run_id, product_id, version, change (change order id or null), stage
   (analyse | plan | implement | evaluate | release), issue (number or null), model ("none" for code-only steps),
-  tokens_in, tokens_out, cost_usd (null when the model's price is not in ledger/prices.json), time_s,
+  tokens_in, tokens_out, list_price_usd (tokens x the model's verified list price in ledger/prices.json; null when
+  it has none), billed_usd (what the provider bills under our tier in prices.json "billing": free = 0), time_s,
   commit (product repo sha or null), repo, note, replayed_from (when a recorded model answer was replayed)
 Totals are NEVER typed: totals() recomputes them from the entries, and scripts/ledger_check.py checks that every
 written totals file and every product commit match the entries.
@@ -26,24 +27,37 @@ def product_ids(root=None) -> list[str]:
 
 
 STAGES = ("analyse", "plan", "implement", "evaluate", "gate", "release", "deliver")
-NUMS = ("tokens_in", "tokens_out", "cost_usd", "time_s")
+NUMS = ("tokens_in", "tokens_out", "list_price_usd", "billed_usd", "time_s")
+
+
+def _prices_file() -> dict:
+    p = config.LEDGER / "prices.json"
+    return json.loads(p.read_text()) if p.exists() else {}
 
 
 def prices() -> dict:
-    """ledger/prices.json: {"<provider/model>": {"in_per_mtok": usd, "out_per_mtok": usd, "source": url, "read": date}}.
-    A model missing here gets cost_usd null (never a guessed price)."""
-    p = config.LEDGER / "prices.json"
-    models = json.loads(p.read_text()).get("models", {}) if p.exists() else {}
-    return {m: v for m, v in models.items() if v.get("verified") is True}   # unverified prices are never used
+    """ledger/prices.json models: {"<provider/model>": {"in_per_mtok", "out_per_mtok", "verified", "source"}}.
+    Only verified entries; a model missing here gets list_price_usd null (never a guessed price)."""
+    return {m: v for m, v in _prices_file().get("models", {}).items() if v.get("verified") is True}
 
 
-def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
+def list_price_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
     if not model or model == "none":
         return 0.0
     pr = prices().get(model)
     if not pr:
         return None
     return round(tokens_in * pr["in_per_mtok"] / 1e6 + tokens_out * pr["out_per_mtok"] / 1e6, 8)
+
+
+def billed_usd(model: str, list_price: float | None) -> float | None:
+    """What the provider bills: 0 on a free tier (prices.json "billing"), else the list price (null if unknown)."""
+    if not model or model == "none":
+        return 0.0
+    tier = (_prices_file().get("billing") or {}).get(model.split("/", 1)[0], {})
+    if tier.get("tier") == "free":
+        return float(tier.get("billed_usd", 0))
+    return list_price
 
 
 def usage_tokens(meta: dict) -> tuple[int, int]:
@@ -70,14 +84,16 @@ class Ledger:
     def add(self, *, run_id: str, version: str, stage: str, change: str | None = None, issue: int | None = None,
             model: str = "none", tokens_in: int = 0, tokens_out: int = 0, time_s: float = 0.0,
             commit: str | None = None, repo: str | None = None, note: str = "", **extra) -> dict:
-        """cost_usd may be passed (a delivery that used several models sums its calls' costs); else tokens x price."""
+        """list_price_usd / billed_usd may be passed (a delivery that used several models sums its calls');
+        else tokens x verified list price, and billed by the provider's tier."""
         assert stage in STAGES, stage
-        cost = extra.pop("cost_usd") if "cost_usd" in extra else cost_usd(model, tokens_in, tokens_out)
+        lp = extra.pop("list_price_usd") if "list_price_usd" in extra else list_price_usd(model, tokens_in, tokens_out)
+        billed = extra.pop("billed_usd") if "billed_usd" in extra else billed_usd(model, lp)
         seq = len(self.entries()) + 1
         e = {"seq": seq, "t": round(time.time(), 3), "run_id": run_id, "product_id": self.product_id,
              "version": version, "change": change, "stage": stage, "issue": issue, "model": model,
              "tokens_in": int(tokens_in), "tokens_out": int(tokens_out),
-             "cost_usd": cost, "time_s": round(float(time_s), 3),
+             "list_price_usd": lp, "billed_usd": billed, "time_s": round(float(time_s), 3),
              "commit": commit, "repo": repo, "note": note, **extra}
         with open(self.path, "a") as f:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
@@ -85,16 +101,17 @@ class Ledger:
 
 
 def _sum(rows: list[dict]) -> dict:
-    out = {"entries": len(rows), "tokens_in": 0, "tokens_out": 0, "time_s": 0.0, "cost_usd": 0.0,
-           "cost_unknown_entries": 0}
+    out = {"entries": len(rows), "tokens_in": 0, "tokens_out": 0, "time_s": 0.0, "list_price_usd": 0.0,
+           "list_price_unknown_entries": 0, "billed_usd": 0.0, "billed_unknown_entries": 0}
     for r in rows:
         out["tokens_in"] += r.get("tokens_in") or 0
         out["tokens_out"] += r.get("tokens_out") or 0
         out["time_s"] = round(out["time_s"] + (r.get("time_s") or 0), 3)
-        if r.get("cost_usd") is None:
-            out["cost_unknown_entries"] += 1
-        else:
-            out["cost_usd"] = round(out["cost_usd"] + r["cost_usd"], 8)
+        for k in ("list_price_usd", "billed_usd"):
+            if r.get(k) is None:
+                out[k.replace("_usd", "_unknown_entries")] += 1
+            else:
+                out[k] = round(out[k] + r[k], 8)
     return out
 
 

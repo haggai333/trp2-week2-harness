@@ -4,95 +4,117 @@
  "all": {
   "entries": 18,
   "tokens_in": 8224,
-  "tokens_out": 9810,
-  "time_s": 34.898,
-  "cost_usd": 0.0,
-  "cost_unknown_entries": 6
+  "tokens_out": 9828,
+  "time_s": 36.672,
+  "list_price_usd": 0.00861912,
+  "list_price_unknown_entries": 1,
+  "billed_usd": 0.0,
+  "billed_unknown_entries": 0
  },
  "per_stage": {
   "analyse": {
    "entries": 6,
    "tokens_in": 7267,
    "tokens_out": 7905,
-   "time_s": 30.387,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 4
+   "time_s": 30.385,
+   "list_price_usd": 0.00776415,
+   "list_price_unknown_entries": 1,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "evaluate": {
    "entries": 2,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 1.344,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 0
+   "time_s": 1.073,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "gate": {
    "entries": 2,
    "tokens_in": 957,
-   "tokens_out": 1905,
-   "time_s": 3.077,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 2
+   "tokens_out": 1923,
+   "time_s": 5.134,
+   "list_price_usd": 0.00085497,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "implement": {
    "entries": 4,
    "tokens_in": 0,
    "tokens_out": 0,
-   "time_s": 0.09,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 0
+   "time_s": 0.08,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "plan": {
    "entries": 2,
    "tokens_in": 0,
    "tokens_out": 0,
    "time_s": 0.0,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 0
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "release": {
    "entries": 2,
    "tokens_in": 0,
    "tokens_out": 0,
    "time_s": 0.0,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 0
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   }
  },
  "per_version": {
   "1.0.0": {
    "entries": 9,
    "tokens_in": 5005,
-   "tokens_out": 7206,
-   "time_s": 20.345,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 3
+   "tokens_out": 7224,
+   "time_s": 22.009,
+   "list_price_usd": 0.00503331,
+   "list_price_unknown_entries": 1,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "1.1.0": {
    "entries": 9,
    "tokens_in": 3219,
    "tokens_out": 2604,
-   "time_s": 14.553,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 3
+   "time_s": 14.663,
+   "list_price_usd": 0.00358581,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   }
  },
  "per_change": {
   "-": {
    "entries": 9,
    "tokens_in": 5005,
-   "tokens_out": 7206,
-   "time_s": 20.345,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 3
+   "tokens_out": 7224,
+   "time_s": 22.009,
+   "list_price_usd": 0.00503331,
+   "list_price_unknown_entries": 1,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   },
   "halden-change-1": {
    "entries": 9,
    "tokens_in": 3219,
    "tokens_out": 2604,
-   "time_s": 14.553,
-   "cost_usd": 0.0,
-   "cost_unknown_entries": 3
+   "time_s": 14.663,
+   "list_price_usd": 0.00358581,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
   }
  }
 }

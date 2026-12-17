@@ -14,7 +14,7 @@ Nothing was pushed. The worker was not started or restarted, and no Sim Hours ru
 The generic mold builder (18c53e1) was already done before you left.
 
 The decisions I made are in PLAN_FINALS under "Decisions while Haggai was away", D1–D11. The ones to read:
-- **D7: unverified prices are not used.** Costs show as "unknown"; tokens and times are real.
+- **D7: only verified prices are used.** *(Updated later on 17 Dec with your verified prices: every call now records a list price and billed = $0 on the free tiers.)*
 - **D9: one examiner can't block a release on its own.** On v1.1.0 the examiner (gpt-oss-20b) misread "day 31 to day 60" as a 30-day window, but the hidden check shows the value is correct. A second, different examiner has to confirm before a release is blocked.
 - **D11: the daily summary is never posted to a guessed channel.**
 
@@ -34,7 +34,7 @@ One thing to watch: `test_three_ask_person_timeouts...` failed once, in a suite 
 
 1. **Bot account.** Put `GH_BOT_TOKEN` and `GH_BOT_USER` in `.env`, then run `! .venv/bin/python scripts/bot_check.py`. After that, rebuild Halden on GitHub with `scripts/halden_replay.py --fresh`; RELEASES.md lines are written only after a public push.
 2. **Hidden-checks repo.** Create a private repo in your account and push `~/factory-hidden-checks` to it. Give the harness a read-only `HIDDEN_CHECKS_TOKEN`; the bot gets no access. On Saturday, make it readable to graders.
-3. **Prices.** Check the Groq and Gemini pricing pages and set `verified: true` (with date and quote) in `ledger/prices.json`. Also decide whether to report list-price cost, since the keys may be on free tiers.
+3. ~~**Prices.**~~ Done later on 17 Dec with the prices you verified (see PLAN_FINALS D7).
 
 ## Quiz
 

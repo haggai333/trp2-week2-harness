@@ -4,7 +4,8 @@ entry; every ledger figure adds up").
   .venv/bin/python scripts/ledger_check.py [product_id ...]     (default: every ledger/*.jsonl)
 
 Checks, per product:
- 1. seq runs 1..n; numbers are non-negative; cost_usd is null only for a model missing from ledger/prices.json
+ 1. seq runs 1..n; numbers are non-negative; list_price_usd = tokens x verified price (null only without one);
+    billed_usd follows the provider's billing tier in ledger/prices.json
  2. totals: per-stage, per-version and per-change sums each add up to the overall total; the written
     ledger/<product>.totals.json equals a fresh recomputation
  3. every commit in the product repo appears in an implement entry, and every ledger commit exists in the repo
@@ -21,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness import config, ledger as L  # noqa: E402
 from harness.product_repo import ProductRepo  # noqa: E402
 
-KEYS = ("entries", "tokens_in", "tokens_out", "time_s", "cost_usd", "cost_unknown_entries")
+KEYS = ("entries", "tokens_in", "tokens_out", "time_s", "list_price_usd", "list_price_unknown_entries", "billed_usd",
+        "billed_unknown_entries")
 
 
 def _close(a, b):
@@ -43,14 +45,17 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
         for k in ("tokens_in", "tokens_out", "time_s"):
             if (r.get(k) or 0) < 0:
                 errs.append(f"seq {i}: negative {k}")
-        if r.get("cost_usd") is None and r.get("model") == "none":
-            errs.append(f"seq {i}: a code-only step has no cost")
-        if r.get("cost_usd") is None and "+" not in str(r.get("model")) and r.get("model") in prices:
-            errs.append(f"seq {i}: cost missing although {r.get('model')} has a verified price")
-        if r.get("cost_usd") is not None and r.get("model") not in ("none", None) and "+" not in str(r["model"]):
-            want = L.cost_usd(r["model"], r.get("tokens_in") or 0, r.get("tokens_out") or 0)
-            if want is not None and not _close(want, r["cost_usd"]):
-                errs.append(f"seq {i}: cost {r['cost_usd']} != tokens x price {want}")
+        single = r.get("model") not in ("none", None) and "+" not in str(r.get("model"))
+        if r.get("model") == "none" and (r.get("list_price_usd"), r.get("billed_usd")) != (0.0, 0.0):
+            errs.append(f"seq {i}: a code-only step must have list price 0 and billed 0")
+        if r.get("list_price_usd") is None and single and r.get("model") in prices:
+            errs.append(f"seq {i}: list price missing although {r.get('model')} has a verified price")
+        if single and r.get("list_price_usd") is not None:
+            want = L.list_price_usd(r["model"], r.get("tokens_in") or 0, r.get("tokens_out") or 0)
+            if want is None or not _close(want, r["list_price_usd"]):
+                errs.append(f"seq {i}: list price {r['list_price_usd']} != tokens x verified price {want}")
+        if single and r.get("billed_usd") != L.billed_usd(r["model"], r.get("list_price_usd")):
+            errs.append(f"seq {i}: billed {r.get('billed_usd')} does not follow the provider's tier in prices.json")
     # 2
     t = L.totals(rows)
     for group in ("per_stage", "per_version", "per_change"):

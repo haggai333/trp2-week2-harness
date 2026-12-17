@@ -1,10 +1,12 @@
-{"t": 1797509980.826, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.84, "tokens_in": 447, "tokens_out": 954, "cost_usd": null}
-{"t": 1797509982.923, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.33, "tokens_in": 510, "tokens_out": 942, "cost_usd": null}
-{"t": 1797510431.968, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.71, "tokens_in": 447, "tokens_out": 949, "cost_usd": null}
-{"t": 1797510435.105, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 2.29, "tokens_in": 510, "tokens_out": 1204, "cost_usd": null}
-{"t": 1797510452.306, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.53, "tokens_in": 447, "tokens_out": 954, "cost_usd": null}
-{"t": 1797510454.693, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.57, "tokens_in": 510, "tokens_out": 1204, "cost_usd": null}
-{"t": 1797511432.441, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.48, "tokens_in": 447, "tokens_out": 974, "cost_usd": null}
-{"t": 1797511435.056, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.82, "tokens_in": 510, "tokens_out": 1204, "cost_usd": null}
-{"t": 1797511979.851, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.33, "tokens_in": 447, "tokens_out": 954, "cost_usd": null}
-{"t": 1797511982.26, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.42, "tokens_in": 510, "tokens_out": 951, "cost_usd": null}
+{"t": 1797509980.826, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.84, "tokens_in": 447, "tokens_out": 954, "list_price_usd": 0.00041943, "billed_usd": 0.0}
+{"t": 1797509982.923, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.33, "tokens_in": 510, "tokens_out": 942, "list_price_usd": 0.00042582, "billed_usd": 0.0}
+{"t": 1797510431.968, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.71, "tokens_in": 447, "tokens_out": 949, "list_price_usd": 0.00041763, "billed_usd": 0.0}
+{"t": 1797510435.105, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 2.29, "tokens_in": 510, "tokens_out": 1204, "list_price_usd": 0.00052014, "billed_usd": 0.0}
+{"t": 1797510452.306, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.53, "tokens_in": 447, "tokens_out": 954, "list_price_usd": 0.00041943, "billed_usd": 0.0}
+{"t": 1797510454.693, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.57, "tokens_in": 510, "tokens_out": 1204, "list_price_usd": 0.00052014, "billed_usd": 0.0}
+{"t": 1797511432.441, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.48, "tokens_in": 447, "tokens_out": 974, "list_price_usd": 0.00042663, "billed_usd": 0.0}
+{"t": 1797511435.056, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.82, "tokens_in": 510, "tokens_out": 1204, "list_price_usd": 0.00052014, "billed_usd": 0.0}
+{"t": 1797511979.851, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.33, "tokens_in": 447, "tokens_out": 954, "list_price_usd": 0.00041943, "billed_usd": 0.0}
+{"t": 1797511982.26, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.42, "tokens_in": 510, "tokens_out": 951, "list_price_usd": 0.00042906, "billed_usd": 0.0}
+{"t": 1797512406.301, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 3.13, "tokens_in": 447, "tokens_out": 972, "list_price_usd": 0.00042591, "billed_usd": 0.0}
+{"t": 1797512408.799, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.76, "tokens_in": 510, "tokens_out": 951, "list_price_usd": 0.00042906, "billed_usd": 0.0}
