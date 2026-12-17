@@ -23,8 +23,9 @@ LOGS = ROOT / "logs"
 DOCS = ROOT / "docs"
 CONVERSATIONS = ROOT / "conversations"
 DELIVERIES = ROOT / "deliveries"
+MOLDS = ROOT / "molds"           # molds/<product_id>/mold.yaml (copied into the product repo from step 3)
 RELEASES_MD = ROOT / "RELEASES.md"
-for d in (LOGS, DOCS, CONVERSATIONS, DELIVERIES):
+for d in (LOGS, DOCS, CONVERSATIONS, DELIVERIES, MOLDS):
     d.mkdir(exist_ok=True)
 
 SECRETS = [s for s in (RELAY_KEY, GROQ_API_KEY, GEMINI_API_KEY) if s]

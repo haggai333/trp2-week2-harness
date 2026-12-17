@@ -7,7 +7,7 @@ def fast_and_offline(monkeypatch, tmp_path):
     monkeypatch.setattr(world, "RETRY_DELAYS", [0, 0, 0, 0])
     monkeypatch.setattr(config, "GROQ_API_KEY", "")     # tests never call a model
     monkeypatch.setattr(config, "GEMINI_API_KEY", "")
-    for name in ("DELIVERIES", "LOGS", "DOCS", "CONVERSATIONS"):
+    for name in ("DELIVERIES", "LOGS", "DOCS", "CONVERSATIONS", "MOLDS"):
         d = tmp_path / name.lower(); d.mkdir()
         monkeypatch.setattr(config, name, d)
     monkeypatch.setattr(config, "RELEASES_MD", tmp_path / "RELEASES.md")

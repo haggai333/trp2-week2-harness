@@ -1,0 +1,10 @@
+{
+ "run_id": "01a27ed8-f4c2-753f-b3d9-7fac4b73a445",
+ "order_id": "halden-order-1",
+ "kind": "new_product",
+ "product_id": "halden-01a27ed8",
+ "client_name": "Halden Trail",
+ "virtual_now": "2026-12-13T23:00:00Z",
+ "request_text": "We sell outdoor gear online and get about 400 return and refund requests a week. We want software that reads each request, checks the order, applies our returns policy, refunds or offers credit or an exchange, asks the customer when something is missing, and passes the odd ones to my team. Any refund over our approval limit needs one of us to approve it in our team chat first. Every decision should say which part of the policy it rests on. We measure success by how many routine tickets close without my team touching them, with zero refunds that break the policy.",
+ "source": "exported 17 Dec from the harness's order store (state.db); order fields only, no world/tokens"
+}

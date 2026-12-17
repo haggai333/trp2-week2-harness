@@ -7,6 +7,14 @@ Decisions taken (16 Dec):
 - **Bot = separate GitHub bot ACCOUNT** with its own token (`GH_BOT_TOKEN`, `GH_BOT_USER` in .env). Not a GitHub App.
 - **Hidden checks repo = PRIVATE in my personal account**; the bot has no access; the examiner reads it with `HIDDEN_CHECKS_TOKEN` (read-only, that repo only).
 
+Decisions taken (Thu 17 Dec):
+- **Step 1 done** (commit 81e28ef): one owner task per MCP connection, discovery deadline **240 s kept** (run 3 took 229 s, run 2 302 s; 90 s would cut Friday discovery to ~11 questions), hard cut +30 s, build watchdog 420 s.
+- **Product repos are PUBLIC.** Secret scan of the product repo (tree + history) before every push.
+- **Hidden-checks repo stays PRIVATE during builds.** **Sat 19 Dec, before submission:** make it readable to the graders (add them as readers or make it public after the last build), then re-check that no build ran after that. Also in CLAIMS.md.
+- **Step 2 script ready** (`scripts/bot_check.py`, uses `harness/gh.py`; offline tests in `tests/test_bot_check.py`): waiting for the bot account + `.env` keys, then run by the owner.
+- **Step 4 done**: `harness/mold.py` + `scripts/build_mold.py`; Halden mold `molds/halden-01a27ed8/mold.yaml` from run 3's conversation and change order (exported to `docs/order_*`, `docs/change_order_*`). The build path rewrites the mold after discovery and after a change order. Mold numbers == `POLICY_V1`/`POLICY_V2` (test); step 5 makes the product READ the mold. **Friday needs a larkspur mold spec** (field patterns from its policy pages) written Fri after 09:00 EAT.
+- **Step 10 (Dockerfile) waits** for the Final 2 sandbox announcement (lead tutor 16 Dec 17:49: "not final yet, clearer tomorrow"). Do not build it before.
+
 ## 0. The one big honest fact
 Today the harness *is* the product. Halden rules R1-R12 are hand-written in `harness/rules.py`; the change order (v2) is hard-coded in `app._change` (45 days, +10%, $150); "building" means writing a product record and calling `mark_build_complete`. No product repo, no ledger, no checks gate a release. Final 3 grades a **factory**: brief -> conversation -> mold -> repo + issues -> staged build with ledger -> hidden checks -> gated release -> traffic by version. Friday's shop (larkspur-pantry) is different, so a hand-written Halden desk cannot serve it.
 
@@ -80,3 +88,4 @@ If the day runs short: 9 -> 10 moves to Sat morning -> 7 shrinks to "tag + point
 - Secret scan before every push (tree + history); `logs/`, `state.db*`, `.env`, `*.pem` stay gitignored.
 - Free contract check passes before the Friday graded run.
 - Submission page: harness repo link, product repo links (Halden + larkspur), checks repo link, final commit.
+- **Sat before submission: hidden-checks repo made readable to graders** (private during every build).

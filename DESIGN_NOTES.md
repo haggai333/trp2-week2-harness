@@ -66,6 +66,12 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
   - **4 pollers** (the relay maximum).
 * Discovery: run-2 people answered by keyword, so long questions got the wrong clause (R4, R6, R7 never stated). Rule questions are now short, in the policy's own words ("R6 Cap: what is the most a refund or credit can be?"). Pass 2 re-asks any rule whose reply did not quote it (Ivy, then Tomas, within the 60-question budget). The restocking-fee gap now fires only when an answer mentions restocking.
 
+## Mold (step 4, 17 Dec)
+* `harness/mold.py` turns logged files into `molds/<product>/mold.yaml`: per field `value`, `source` (`conversation:<file>#L<n>` = a person said it; `policy:<page>@<file>#L<n>` = only the written page says it; `change_order:<file>`; `DEFAULT`), and `reason` (the quoted sentence, or for a DEFAULT what was asked and why this value). A person's answer wins over the page; a disagreement goes to `open_questions`.
+* Version 1.1.0 holds only what the change order changes and `inherits: 1.0.0` (the order says "Everything else stays the same").
+* `check_mold` fails a mold if a source has the wrong form, a cited line does not exist or does not contain the quote, or a reason is empty. `policy_from_mold` gives the rules code's `Policy`; a test proves it equals `POLICY_V1`/`POLICY_V2`.
+* The build path writes `docs/order_<run>.json` / `docs/change_order_<run>.json` (order fields only, no tokens) and rebuilds the mold after discovery and after a change order; a mold problem is logged, never fails the build.
+
 ## Run scoping
 * product_id = `halden-{run_id[:8]}` for new products (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

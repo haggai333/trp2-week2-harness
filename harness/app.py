@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio, dataclasses, json, logging, time, traceback
+from pathlib import Path
 from datetime import datetime, timezone
 
 from . import config
@@ -133,6 +134,7 @@ class App:
                                      "version": "", "change": None})
         w = world_from(o.get("world"), run_id)
         self.worlds[pid] = w
+        self._export_order(okey)
         try:
             await asyncio.wait_for(self._build_v1(okey, w), BUILD_WATCHDOG_S)
             return
@@ -186,7 +188,9 @@ class App:
         p = self.store.get_product(pid)
         p["overrides"] = disc["overrides"]
         p["discovery_gaps"] = disc["not_implemented"]
+        p["shop"] = str(find_key(brief, "scenario") and (find_key(brief, "scenario") or {}).get("id") or "")
         self.store.put_product(pid, p)
+        self._write_mold(pid)
         self._set(okey, note=f"asked {disc['asked']} questions{' (cut at deadline)' if disc.get('cut') else ''}; "
                              f"overrides {disc['overrides'] or 'none'}")
 
@@ -251,6 +255,8 @@ class App:
             p["version"] = "1.1.0"
             self.store.put_product(pid, p)
             self._set(okey, state="deploying", stage="deploying", note="v2 switched; reporting live")
+            self._export_order(okey)
+            self._write_mold(pid)            # adds version 1.1.0 from the change order (file I/O only, ms)
             w = self.world_for(pid)
             if not w.real and o.get("world"):
                 w = world_from(o.get("world"), run_id)
@@ -271,6 +277,38 @@ class App:
         except Exception as e:  # noqa: BLE001
             log.error("change %s failed: %s", order_id, e)
             self._set(okey, state="failed", stage="failed", note=f"{type(e).__name__}: {str(e)[:300]}")
+
+    def _export_order(self, okey: str) -> Path:
+        """Order text as a file (order fields only: never the world or its tokens), so the mold can cite it."""
+        o = self.store.get_order(okey)
+        name = "change_order" if o.get("kind") == "change" else "order"
+        path = config.DOCS / f"{name}_{o.get('run_id') or 'norun'}.json"
+        rec = {k: o.get(k) for k in ("run_id", "order_id", "kind", "product_id", "client_name", "virtual_now",
+                                     "request_text")}
+        path.write_text(json.dumps(rec, indent=1) + "\n")
+        return path
+
+    def _write_mold(self, pid: str):
+        """(Re)build molds/<product>/mold.yaml from the logged files. Never fails the build: problems are logged."""
+        from . import mold as M
+        try:
+            p = self.store.get_product(pid) or {}
+            run_id, shop = p.get("run_id") or "norun", p.get("shop") or ""
+            if shop not in M.SPECS:
+                log.error("MOLD NOT BUILT: no mold spec for shop %r (product %s)", shop, pid)
+                return None
+            conv = config.CONVERSATIONS / f"{run_id}.jsonl"
+            co, od = config.DOCS / f"change_order_{run_id}.json", config.DOCS / f"order_{run_id}.json"
+            m = M.build_mold(shop, pid, run_id, conv, co if co.exists() else None, od if od.exists() else None)
+            errs = M.check_mold(m)
+            if errs:
+                log.error("MOLD CHECK %s: %s", pid, errs)
+            path = M.write_mold(m, config.MOLDS / pid)
+            log.info("mold written: %s (%d open questions)", path, len(m["open_questions"]))
+            return path
+        except Exception as e:  # noqa: BLE001
+            log.error("MOLD FAILED for %s: %s: %s", pid, type(e).__name__, str(e)[:300])
+            return None
 
     def _people(self, brief) -> list[str]:
         out = []
