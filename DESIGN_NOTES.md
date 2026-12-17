@@ -83,6 +83,12 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Rule ids come from the source line the quote sits on (`mold.rule_of`: a line starting "R6 Cap."), not from the model; change-order fields inherit the rule of the field they change.
 * Live path: after discovery + mold, `App._factory_version("1.0.0")` (60 s bound, never fatal), then `mark_build_complete`; after the change-order switch, `_change_factory` rebuilds the mold and runs v1.1.0 in the background.
 
+## Cost and routing records (step 8, 17 Dec)
+* `harness/routing.py`: `record_call` (purpose intent|mold, model, ok, error, time, tokens, cost) -> `ledger/model_calls.jsonl`; `record_change` (from, to, reason, `after_call` = number of calls before it) -> `ledger/routing.jsonl`. A 429 records "groq -> gemini" with the cooldown end; the first route choice after the cooldown records "gemini -> groq: cooldown over". Hooks in `intent.py` (per-ticket intent) and `llm.py` (mold); records never break a call.
+* Each delivery: `routing.begin()` collects the calls made while it is handled; `App._ledger_delivery` writes a `deliver` ledger entry (version served, change order, model(s), tokens, summed cost, time, request/ticket id).
+* `harness/results.py` renders RESULTS.md from the ledger: totals per stage / version / change order / delivery, and per routing change the 20 calls before vs after (error rate, mean time, cost per call, models). `scripts/ledger_check.py` re-renders and fails on any difference.
+* Prices: `ledger/prices.json`; only `"verified": true` entries are used, otherwise cost is null ("unknown"), never estimated.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

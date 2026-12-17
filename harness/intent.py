@@ -6,7 +6,7 @@ call), and while Groq cools down Gemini goes first. Customer text is passed as q
 """
 from __future__ import annotations
 
-import asyncio, json, logging, re, time
+import asyncio, contextvars, json, logging, re, time
 import httpx
 
 from . import config
@@ -68,6 +68,17 @@ def _duration_s(v) -> float | None:
 
 
 def note_429(name: str, r: httpx.Response) -> None:
+    _note_429(name, r)
+    try:
+        from .routing import record_change
+        nxt = "gemini" if name == "groq" else ("groq" if not cooling("groq") else "next gemini model / keywords")
+        record_change(name, nxt, f"429 from {name}: on cooldown until {time.strftime('%H:%M:%S', time.gmtime(cooldown_until.get(name, 0)))} UTC",
+                      provider=name)
+    except Exception:  # noqa: BLE001  (records must never break a call)
+        pass
+
+
+def _note_429(name: str, r: httpx.Response) -> None:
     """Skip this model until its reset time (Retry-After, else x-ratelimit-reset-*; the longest wins)."""
     waits = [_duration_s(r.headers.get(h)) for h in ("retry-after", "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens")]
     waits = [w for w in waits if w]
@@ -97,7 +108,22 @@ async def _groq(text: str) -> dict:
                                "response_format": {"type": "json_object"},
                                "messages": [{"role": "system", "content": SYSTEM},
                                             {"role": "user", "content": _user(text)}]})
-        return json.loads(r.json()["choices"][0]["message"]["content"])
+        j = r.json()
+        _rec(f"groq/{config.GROQ_MODEL}", True, j.get("usage") or {})
+        return json.loads(j["choices"][0]["message"]["content"])
+
+
+_t0 = contextvars.ContextVar("intent_t0", default=0.0)
+
+
+def _rec(model: str, ok: bool, usage: dict, error: str = "") -> None:
+    try:
+        from .ledger import usage_tokens
+        from .routing import record_call
+        tin, tout = usage_tokens({"usage": usage})
+        record_call("intent", model, ok, time.time() - _t0.get(), tin, tout, error)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def _gemini(text: str) -> dict:
@@ -119,7 +145,9 @@ async def _gemini_one(text: str, model: str) -> dict:
         r = await _post(f"gemini:{model}", url, {"x-goog-api-key": config.GEMINI_API_KEY}, {"systemInstruction": {"parts": [{"text": SYSTEM}]},
                                "contents": [{"role": "user", "parts": [{"text": _user(text)}]}],
                                "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}})
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        j = r.json()
+        _rec(f"gemini/{model}", True, j.get("usageMetadata") or {})
+        return json.loads(j["candidates"][0]["content"]["parts"][0]["text"])
 
 
 NEGATED_USE = re.compile(
@@ -175,6 +203,11 @@ def guard_reason(d: dict, text: str) -> dict:
 def _order():
     groq = ("groq", _groq, config.GROQ_API_KEY)
     gem = ("gemini", _gemini, config.GEMINI_API_KEY)
+    try:
+        from .routing import back_if_cooled
+        back_if_cooled("groq", cooling("groq"), "groq", "gemini")
+    except Exception:  # noqa: BLE001
+        pass
     if cooling("groq"):
         return [gem]                     # Groq skipped until its reset time
     return [groq, gem]
@@ -184,10 +217,12 @@ async def _models(text: str) -> tuple[dict, str] | None:
     for name, fn, key in _order():
         if not key:
             continue
+        _t0.set(time.time())
         try:
             return clean(await fn(text)), name
         except Exception as e:  # noqa: BLE001
             log.warning("intent via %s failed: %s", name, type(e).__name__)
+            _rec(f"groq/{config.GROQ_MODEL}" if name == "groq" else "gemini", False, {}, type(e).__name__)
     return None
 
 

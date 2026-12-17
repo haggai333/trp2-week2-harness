@@ -11,3 +11,4 @@ def fast_and_offline(monkeypatch, tmp_path):
         d = tmp_path / name.lower(); d.mkdir()
         monkeypatch.setattr(config, name, d)
     monkeypatch.setattr(config, "RELEASES_MD", tmp_path / "RELEASES.md")
+    monkeypatch.setattr(config, "RESULTS_MD", tmp_path / "RESULTS.md")

@@ -424,6 +424,8 @@ class App:
         product = self.store.get_product(pid)
         version = (product or {}).get("version") or "1.0.0"
         info = {}
+        from . import routing
+        calls = routing.begin()           # model calls made while this delivery is handled (for its ledger entry)
         if not product:
             res = {"status": "rejected", "summary": f"unknown product_id {pid}"}
         else:
@@ -469,7 +471,25 @@ class App:
                "amount_cents": info.get("amount_cents"), "ticket_status": info.get("ticket_status"),
                "policy": info.get("policy"), "intent_source": info.get("intent_source"), "summary": real["summary"],
                "virtual_now": args.get("virtual_now")})
+        if product:
+            self._ledger_delivery(pid, product, version, rid, kind, real["status"], calls,
+                                  time.time() - t_start if t_start else 0.0, payload.get("ticket_id"))
         return out
+
+    def _ledger_delivery(self, pid, product, version, rid, kind, status, calls, elapsed, ticket_id):
+        """One ledger entry per delivery: the version that served it, its model calls (tokens, cost) and time."""
+        try:
+            from .ledger import Ledger
+            from .routing import summarise
+            sm = summarise(calls)
+            ch = (product.get("change") or {}).get("order_id") if version != "1.0.0" else None
+            Ledger(pid).add(run_id=product.get("run_id") or "norun", version=version, change=ch, stage="deliver",
+                            model=sm["model"], tokens_in=sm["tokens_in"], tokens_out=sm["tokens_out"],
+                            cost_usd=sm["model_cost_usd"], time_s=elapsed, request_id=rid, kind=kind, status=status,
+                            ticket_id=ticket_id, model_calls=sm["model_calls"], model_errors=sm["model_errors"],
+                            note=f"{kind} {status}")
+        except Exception as e:  # noqa: BLE001  (a record must never break a delivery)
+            log.error("LEDGER DELIVERY RECORD FAILED %s: %s", rid, e)
 
     # ------------------------------------------------------------------ webhooks
     async def webhook(self, wtype: str, webhook_id: str, body: dict, run_id: str = "") -> dict:

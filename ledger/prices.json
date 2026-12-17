@@ -1,0 +1,12 @@
+{
+ "note": "USD per 1M tokens, standard paid tier. harness/ledger.py uses ONLY entries with \"verified\": true; until an entry is verified against the provider's own pricing page, its cost is recorded as unknown (null), never estimated. To verify: open the official page, compare, set verified true, read (date) and page_quote, then rebuild the ledger (scripts/halden_replay.py --fresh).",
+ "checked": "2026-12-17: groq.com/pricing returned the homepage (no table); ai.google.dev pricing redirected to aistudio.google.com/docs/pricing and the Flash-Lite rows were only seen in a summary, not verbatim. Search results disagree for Groq (0.15/0.60, 0.15/0.75 at launch, or 0.33/0.71 reported from 1 Dec 2026).",
+ "models": {
+  "groq/openai/gpt-oss-120b": {"in_per_mtok": 0.15, "out_per_mtok": 0.60, "verified": false,
+   "source": "https://groq.com/pricing (not readable 17 Dec); candidate from aggregators; one report says 0.33/0.71 since 1 Dec 2026"},
+  "gemini/gemini-3.1-flash-lite": {"in_per_mtok": 0.25, "out_per_mtok": 1.50, "verified": false,
+   "source": "https://aistudio.google.com/docs/pricing (summary, not verbatim); output includes thinking tokens"},
+  "gemini/gemini-3.5-flash-lite": {"in_per_mtok": 0.30, "out_per_mtok": 2.50, "verified": false,
+   "source": "https://aistudio.google.com/docs/pricing (summary, not verbatim); output includes thinking tokens"}
+ }
+}

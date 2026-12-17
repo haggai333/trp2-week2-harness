@@ -56,7 +56,10 @@ async def _gemini(system: str, user: str, timeout: float) -> tuple[dict, dict]:
 
 
 async def json_chat(system: str, user: str, timeout: float = 90.0) -> tuple[dict, dict]:
+    from .ledger import usage_tokens
+    from .routing import back_if_cooled, record_call
     order = [("groq", _groq, config.GROQ_API_KEY), ("gemini", _gemini, config.GEMINI_API_KEY)]
+    back_if_cooled("groq", cooling("groq"), "groq", "gemini")
     if cooling("groq"):
         order = order[1:]
     errors = []
@@ -67,8 +70,11 @@ async def json_chat(system: str, user: str, timeout: float = 90.0) -> tuple[dict
         try:
             data, meta = await fn(system, user, timeout)
             meta["elapsed_s"] = round(time.time() - t0, 2)
+            record_call("mold", meta["model"], True, meta["elapsed_s"], *usage_tokens(meta))
             return data, meta
         except Exception as e:  # noqa: BLE001
             log.warning("json_chat via %s failed: %s: %s", name, type(e).__name__, str(e)[:200])
+            record_call("mold", f"groq/{config.GROQ_MODEL}" if name == "groq" else "gemini", False,
+                        time.time() - t0, error=type(e).__name__)
             errors.append(f"{name}: {type(e).__name__}")
     raise RuntimeError("all models failed: " + ", ".join(errors) if errors else "no model key configured")

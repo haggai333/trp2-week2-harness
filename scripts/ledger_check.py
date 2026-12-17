@@ -43,9 +43,11 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
         for k in ("tokens_in", "tokens_out", "time_s"):
             if (r.get(k) or 0) < 0:
                 errs.append(f"seq {i}: negative {k}")
-        if r.get("cost_usd") is None and (r.get("model") in prices or r.get("model") == "none"):
-            errs.append(f"seq {i}: cost missing although {r.get('model')} has a price")
-        if r.get("cost_usd") is not None and r.get("model") not in ("none", None):
+        if r.get("cost_usd") is None and r.get("model") == "none":
+            errs.append(f"seq {i}: a code-only step has no cost")
+        if r.get("cost_usd") is None and "+" not in str(r.get("model")) and r.get("model") in prices:
+            errs.append(f"seq {i}: cost missing although {r.get('model')} has a verified price")
+        if r.get("cost_usd") is not None and r.get("model") not in ("none", None) and "+" not in str(r["model"]):
             want = L.cost_usd(r["model"], r.get("tokens_in") or 0, r.get("tokens_out") or 0)
             if want is not None and not _close(want, r["cost_usd"]):
                 errs.append(f"seq {i}: cost {r['cost_usd']} != tokens x price {want}")
@@ -94,9 +96,24 @@ def check(product_id: str, ledger_root: Path | None = None, products_root: Path 
     return errs
 
 
+NOT_PRODUCTS = {"model_calls", "routing"}
+
+
+def check_results() -> list[str]:
+    """RESULTS.md must be exactly what harness/results.py renders from the ledger now."""
+    from harness import results
+    if not config.RESULTS_MD.exists():
+        return ["RESULTS.md missing (run harness/results.py)"]
+    return [] if config.RESULTS_MD.read_text() == results.render() else \
+        ["RESULTS.md differs from a fresh render of the ledger (stale or edited by hand)"]
+
+
 def main(argv: list[str]) -> int:
-    ids = argv or sorted(p.stem for p in config.LEDGER.glob("*.jsonl"))
+    ids = argv or sorted(p.stem for p in config.LEDGER.glob("*.jsonl") if p.stem not in NOT_PRODUCTS)
     bad = 0
+    errs = check_results()
+    print(f"{'OK  ' if not errs else 'FAIL'} RESULTS.md" + "".join(f"\n     - {e}" for e in errs))
+    bad += bool(errs)
     for pid in ids:
         errs = check(pid)
         print(f"{'OK  ' if not errs else 'FAIL'} {pid}" + "".join(f"\n     - {e}" for e in errs))

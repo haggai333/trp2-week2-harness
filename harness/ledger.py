@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import config
 
-STAGES = ("analyse", "plan", "implement", "evaluate", "release")
+STAGES = ("analyse", "plan", "implement", "evaluate", "release", "deliver")
 NUMS = ("tokens_in", "tokens_out", "cost_usd", "time_s")
 
 
@@ -23,7 +23,8 @@ def prices() -> dict:
     """ledger/prices.json: {"<provider/model>": {"in_per_mtok": usd, "out_per_mtok": usd, "source": url, "read": date}}.
     A model missing here gets cost_usd null (never a guessed price)."""
     p = config.LEDGER / "prices.json"
-    return json.loads(p.read_text()).get("models", {}) if p.exists() else {}
+    models = json.loads(p.read_text()).get("models", {}) if p.exists() else {}
+    return {m: v for m, v in models.items() if v.get("verified") is True}   # unverified prices are never used
 
 
 def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float | None:
@@ -59,12 +60,14 @@ class Ledger:
     def add(self, *, run_id: str, version: str, stage: str, change: str | None = None, issue: int | None = None,
             model: str = "none", tokens_in: int = 0, tokens_out: int = 0, time_s: float = 0.0,
             commit: str | None = None, repo: str | None = None, note: str = "", **extra) -> dict:
+        """cost_usd may be passed (a delivery that used several models sums its calls' costs); else tokens x price."""
         assert stage in STAGES, stage
+        cost = extra.pop("cost_usd") if "cost_usd" in extra else cost_usd(model, tokens_in, tokens_out)
         seq = len(self.entries()) + 1
         e = {"seq": seq, "t": round(time.time(), 3), "run_id": run_id, "product_id": self.product_id,
              "version": version, "change": change, "stage": stage, "issue": issue, "model": model,
              "tokens_in": int(tokens_in), "tokens_out": int(tokens_out),
-             "cost_usd": cost_usd(model, tokens_in, tokens_out), "time_s": round(float(time_s), 3),
+             "cost_usd": cost, "time_s": round(float(time_s), 3),
              "commit": commit, "repo": repo, "note": note, **extra}
         with open(self.path, "a") as f:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
