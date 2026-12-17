@@ -195,3 +195,47 @@ async def test_build_path_writes_the_mold_for_any_shop(tmp_path):
     assert path and path.exists() and 'source: "DEFAULT"' in path.read_text()
     app.store.put_product("no-conv", {"product_id": "no-conv", "run_id": "missing"})
     assert await app._write_mold("no-conv") is None          # logged, not raised
+
+
+async def test_unknown_shop_field_names_come_from_its_own_sources(tmp_path):
+    """A shop unlike Halden: its rules become fields named after what ITS brief, policy page and people say; nothing
+    from a Halden list is needed, every citation is checked, and the code fields it never mentions are DEFAULT."""
+    brief = tmp_path / "brief.json"
+    brief.write_text(json.dumps({"scenario": {"instruction_md":
+        "Crumb and Co bakes custom cakes. Customers may cancel a custom cake up to 48 hours before pickup."}}))
+    conv = tmp_path / "c.jsonl"
+    conv.write_text("\n".join(json.dumps(r) for r in [
+        {"persona_id": "policy", "topic": "policy:deposits", "question": "",
+         "answer": {"page": {"text": "D1 Deposits: a 25% deposit is taken on every custom cake order."}}},
+        {"persona_id": "mo", "topic": "late pickups", "question": "What if a cake is not picked up?",
+         "answer": {"reply": "Cakes not picked up within 2 days are donated."}}]) + "\n")
+
+    async def ask(_s, user):
+        ask.n += 1
+        if ask.n > 1:
+            return {}, {"model": "fake"}
+        S = lambda start: _sid(user, start)  # noqa: E731
+        return {"sentences": [
+            {"s": S("Crumb and Co bakes"), "not_rule": True, "fields": []},
+            {"s": S("Customers may cancel"), "fields": [
+                {"name": "cancel_notice_hours", "value": 48, "quote": "up to 48 hours before pickup"}]},
+            {"s": S("D1 Deposits"), "fields": [
+                {"name": "deposit_pct", "rule": "D1", "value": 25, "quote": "a 25% deposit is taken on every custom cake order"},
+                {"name": "deposit_refundable", "value": False, "quote": "deposits are never refunded"}]},   # not said
+            {"s": S("Cakes not picked up"), "fields": [
+                {"name": "unpicked_cake_days", "value": 2, "quote": "not picked up within 2 days"},
+                {"name": "unpicked_cake_action", "value": "donated", "quote": "are donated"}]}],
+            "unanswered": [{"name": "refund_after_cancel", "asked_lines": [], "note": "nobody said"}]}, {"model": "fake"}
+    ask.n = 0
+    m = await M.build_mold("crumb-1", "r1", conv, brief, ask_model=ask)
+    f = m["versions"]["1.0.0"]["fields"]
+    shop_names = {"cancel_notice_hours", "deposit_pct", "unpicked_cake_days", "unpicked_cake_action"}
+    assert shop_names <= set(f) and not shop_names & (set(M.CODE_NAMES) | set(M.VOCABULARY))
+    assert f["cancel_notice_hours"]["value"] == 48 and f["cancel_notice_hours"]["source"].startswith("brief:")
+    assert f["deposit_pct"]["source"].startswith("policy:deposits@") and f["deposit_pct"]["rule"] == "D1"
+    assert f["unpicked_cake_action"]["value"] == "donated" and f["unpicked_cake_days"]["source"].endswith("#L2")
+    assert "mo" in f["unpicked_cake_days"]["reason"]
+    assert "deposit_refundable" not in f or f["deposit_refundable"]["source"] == "DEFAULT"      # fabricated quote
+    assert any(r["name"] == "deposit_refundable" for r in m["rejected_proposals"])
+    assert all(f[n]["source"] == "DEFAULT" and f[n]["reason"] for n in M.CODE_NAMES)          # never mentioned
+    assert M.check_mold(m, tmp_path) == []
