@@ -26,7 +26,7 @@ One thing to watch: `test_three_ask_person_timeouts...` failed once, in a suite 
 
 - **Step 7, deployment behind the front door.** Load the version from the repo tag, put the new version beside the old one, switch with one atomic pointer change, and record version and sha on each delivery. Not started; it wasn't in tonight's list.
 - **Steps 2–3 on GitHub.** They need the bot token (below). The local repos and issues already work.
-- **Step 10, Dockerfile.** Waits for the sandbox announcement.
+- ~~**Step 10, Dockerfile.**~~ Dropped 18 Dec: no sandbox this week.
 - **Step 11, docs pass:** README, DESIGN.md, CLAIMS.
 - **Friday discovery:** add the question "who wants a daily summary, and in which channel?" (D11).
 

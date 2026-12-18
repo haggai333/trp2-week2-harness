@@ -21,13 +21,15 @@ Status: todo / done / verified
 | A15 | No personal credentials in code; secret scan before every push | — | scan clean 16 Dec (tree, logs, conversations, docs, deliveries, all 8 commits); only gitignored state.db holds tokens | done |
 
 ## B. Final 1: Friday scenario (larkspur-pantry). Opens FRI 18 DEC 09:00 EAT, DUE SAT 19 DEC 23:00 EAT
+- 18 Dec 09:10: Larkspur NOT yet assigned in Sim Hours (Haggai checked). Halden still open, 2 runs left; interim already submitted, so a new Halden run does not change the interim grade
 - Discovery: ask people (<=60 questions); reflect answers in decisions; log to conversations/
 - Beat no-app run; no unsafe money; change live early; no misses in switch; same decision on resend
 - Interview: one miss, one question that taught something, the change-over
 
-## C. Final 2: sandbox run. DUE SAT 19 DEC 23:00 EAT. No interview
-- OCI image linux/amd64; front door on $PORT; models via SIMHOURS_MODEL_* within SIMHOURS_BUDGET_USD; push to SIMHOURS_GIT_REMOTE; work in SIMHOURS_WORKDIR; no other internet
-- Every release commit in the git remote
+## C. Final 2: ~~sandbox run~~. DUE SAT 19 DEC 23:00 EAT. No interview
+- **18 Dec: NO sandbox this week** (lead tutor 17 Dec 14:53: "There won't be a sandbox provided. Submission will be similar to how the interim was"). Dockerfile / OCI image / `$PORT` / `SIMHOURS_*` / workdir items DROPPED (PLAN_FINALS step 10).
+- Submission like the interim: the harness runs on this PC via the Relay (PC awake and online during the run); the run marked in Sim Hours is the submission
+- Open: confirm what Final 2 grades now (which scenario, which run is marked). Status: todo
 
 ## D. Final 3: code. DUE SAT 19 DEC 23:00 EAT
 - README.md, DESIGN.md (1-2 pages), ledger/, conversations/, deliveries/, RELEASES.md, RESULTS.md, CLAIMS.md

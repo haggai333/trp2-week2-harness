@@ -19,5 +19,5 @@
 - Friday scenario run
 ## Sat 19 Dec (all finals due 23:00)
 - Morning: NorthBridge Task 6 (freeze V2 > then D2) + Readiness Brief
-- Sandbox image; Friday run marked; docs checked against code
+- Friday run marked; docs checked against code (no sandbox image: dropped 18 Dec)
 - 20:00 Everything submitted; 23:00 DEADLINE
