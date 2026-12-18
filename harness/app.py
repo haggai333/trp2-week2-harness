@@ -27,7 +27,8 @@ BUILD_WATCHDOG_S = 420.0       # order accepted -> mark_build_complete; past thi
 RELEASE_FALLBACK_S = 300.0     # the watchdog's own release attempt gets this long
 CHANGE_BUILD_S = 35.0         # change-over: mold 1.1.0 + product v1.1.0 + gate must release within this, else builtin
 CHANGE_WAIT_S = 40.0          # a ticket delivery waits at most this long for an in-progress switch (watchdog is 50 s)
-STAGES_TIMEOUT_S = 60.0        # stage loop (product repo, tests, gate) for one version; measured ~1-2 s offline
+STAGES_TIMEOUT_S = 150.0       # stage loop for one version: examiner (2-4 model calls, generic engine only) + repo,
+                               # tests, gate; the loop alone measured ~1-2 s offline
 MOLD_TIMEOUT_S = 90.0          # mold extraction after discovery (4 model calls, ~30 s measured on run 3)
 
 V2_FIELDS = ("holiday_full_refund_days", "late_credit_bonus_pct", "approval_limit_cents")   # set by the change order
@@ -45,6 +46,23 @@ def product_slug(args: dict, run_id: str) -> str:
     """<client name>-<run id[:8]>, e.g. larkspur-pantry-01a2b3c4 (was hard-coded halden-<run>)."""
     name = re.sub(r"[^a-z0-9]+", "-", str(args.get("client_name") or "product").lower()).strip("-")[:40] or "product"
     return f"{name}-{run_id[:8] or 'norun'}"
+
+
+def _planted_bugs(pid: str) -> None:
+    """Plant the generic engine's known bugs in temp clones of the product and record which hidden checks catch
+    them (scripts/planted_bugs.py). Never fatal."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("planted_bugs", config.ROOT / "scripts" / "planted_bugs.py")
+        pb = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pb)
+        pb.main(pid)
+        rows = [json.loads(x) for x in (config.LEDGER / f"planted_bugs_{pid}.jsonl").read_text().splitlines()]
+        missed = [x["bug"] for x in rows if not x.get("caught")]
+        (log.error if missed else log.info)("PLANTED BUGS %s: %d/%d caught%s", pid, len(rows) - len(missed),
+                                            len(rows), f"; MISSED {missed}" if missed else "")
+    except Exception as e:  # noqa: BLE001
+        log.error("PLANTED BUGS %s failed: %s: %s", pid, type(e).__name__, str(e)[:200])
 
 
 class App:
@@ -238,9 +256,14 @@ class App:
             gate = G.gate_or_none()
         except Exception:  # noqa: BLE001
             gate = None
+        engine = self.engine_for(self.store.get_product(pid) or {"product_id": pid})
+        examine = None
+        if engine == "generic" and gate is not None:
+            from .examiner import write_checks as examine        # hidden checks written before the build
         try:
             r = await asyncio.wait_for(stages.build_version(product_id=pid, run_id=run_id, version=version,
-                                                            mold=json.loads(mp.read_text()), change=change, gate=gate),
+                                                            mold=json.loads(mp.read_text()), change=change, gate=gate,
+                                                            examine=examine, engine=engine),
                                        STAGES_TIMEOUT_S)
             from . import ledger as L
             L.write_totals(pid)
@@ -250,6 +273,12 @@ class App:
             p = self.store.get_product(pid) or {}
             p.setdefault("factory", {})[version] = {"released": r["released"], "commit": r["commit"]}
             self.store.put_product(pid, p)
+            if r["released"] and engine == "generic" and gate is not None:
+                # planted-bug record for this product (ledger/planted_bugs_<pid>.*), off the delivery path
+                t = asyncio.create_task(asyncio.to_thread(_planted_bugs, pid))
+                self._bg = getattr(self, "_bg", set())
+                self._bg.add(t)
+                t.add_done_callback(self._bg.discard)
             return r
         except Exception as e:  # noqa: BLE001  (incl. TimeoutError)
             log.error("FACTORY FAILED %s v%s: %s: %s", pid, version, type(e).__name__, str(e)[:300])

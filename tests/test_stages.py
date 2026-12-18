@@ -49,7 +49,7 @@ async def test_halden_replay_releases_both_versions_and_every_commit_matches_the
     assert r1["released"] and r2["released"]
     assert r1["evaluate"]["ok"] and r2["evaluate"]["passed"] > r1["evaluate"]["passed"]
     rows = L.Ledger(PID).entries()
-    assert {r["stage"] for r in rows} == set(L.STAGES) - {"deliver", "gate"}   # offline, no gate here
+    assert {r["stage"] for r in rows} == set(L.STAGES) - {"deliver", "gate", "examine"}   # offline, no gate, Halden engine (no examiner)
     rel = {r["version"]: r["commit"] for r in rows if r["stage"] == "release"}
     assert rel == {"1.0.0": r1["commit"], "1.1.0": r2["commit"]}
     assert repo.tags() == {"v1.0.0": r1["commit"], "v1.1.0": r2["commit"]}

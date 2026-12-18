@@ -52,7 +52,13 @@ def load_slot(product_id: str, version: str, products_root: Path | None = None) 
     commit = _git(repo, "rev-parse", f"{tag}^{{commit}}").decode().strip()
     here = Path(__file__).resolve().parent
     copied_from = {}
-    for path, mine in ENGINE.items():
+    files = dict(ENGINE)
+    try:                                  # a generic-engine product also carries the plan validator: same rule
+        _git(repo, "cat-file", "-e", f"{tag}:engine/plan.py")
+        files["engine/plan.py"] = "plan.py"
+    except Exception:  # noqa: BLE001
+        pass
+    for path, mine in files.items():
         theirs = _git(repo, "show", f"{tag}:{path}")
         head, _, body = theirs.partition(b"\n")
         m = re.fullmatch(rb"# Copied by the factory from harness/" + re.escape(mine.encode()) +

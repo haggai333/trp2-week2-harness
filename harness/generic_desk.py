@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import config
 from .desk import _try, finish, note
+from . import plan as P
 from .plan import EFFECTS, LOGICAL, MONEY, Act, parse_cutoffs, prompt, validate, week_of
 from .rules import key, money_field, parse_aware
 from .world import ALIASES, find_key
@@ -25,34 +26,12 @@ log = logging.getLogger("generic")
 # ------------------------------------------------------------------------------------------------ rules (the mold)
 def mold_context(mold: dict, version: str) -> dict:
     from .gate import rules_of
-    from .mold import fields_of
-    f = fields_of(mold, version) if mold else {}
-    val = lambda n: (f.get(n) or {}).get("value")  # noqa: E731
-    rules_view, citable = [], set()
-    for n, x in sorted(f.items()):
-        if x.get("source") == "DEFAULT" and x.get("value") in (None, [], ""):
-            continue
-        citable.add(n)
-        if x.get("rule"):
-            citable.add(str(x["rule"]))
-        src = "default: " + str(x.get("reason") or "") if x.get("source") == "DEFAULT" else f"\"{x.get('quote', '')}\""
-        rules_view.append(f"- {n} = {json.dumps(x.get('value'))} [{x.get('rule') or '-'}] {src}"[:400])
     try:
-        for r in rules_of(mold, version) if mold else []:
-            citable.add(r["id"])
-            rules_view.append(f"- {r['id']}: {r['text']}"[:600])
+        rules = rules_of(mold, version) if mold else []
     except Exception as e:  # noqa: BLE001
         log.warning("rules_of failed: %s", e)
-    tzname = val("shop_timezone")
-    try:
-        tz = ZoneInfo(str(tzname)) if tzname else None
-    except Exception:  # noqa: BLE001
-        tz = None
-    limit = val("approval_limit_cents")
-    return {"rules_view": rules_view, "rules": citable, "tz": tz,
-            "approval_limit_cents": int(limit) if isinstance(limit, int) and not isinstance(limit, bool) else 0,
-            "approval_channel": (str(val("approval_channel")).lstrip("#") if val("approval_channel") else None),
-            "signature": val("reply_signature")}
+        rules = []
+    return P.context(mold or {}, version, rules)
 
 
 def load_mold(product: dict, version: str) -> dict | None:
@@ -178,7 +157,7 @@ async def run_effects(w, store, acts: list[Act], ticket_id: str, run_id: str) ->
     for a in acts:
         if a.type not in EFFECTS:
             continue
-        k = key(run_id, ticket_id, a.target or a.order_id or a.subscription_id, a.type)
+        k = P.effect_key(run_id, ticket_id, a)
         if store.money_done(k):
             log.info("effect already done: %s", k)
             continue

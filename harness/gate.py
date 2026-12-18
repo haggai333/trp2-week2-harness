@@ -58,6 +58,19 @@ def rules_of(mold: dict, version: str) -> list[dict]:
     return rules
 
 
+def mold_rules(mold: dict, version: str) -> list[dict]:
+    """Every rule a release must be checked against: the policy-page rules (rules_of) plus any other rule id a mold
+    field cites (text = the field's quote). A mold with no rules has nothing to check (recorded as UNVERIFIED)."""
+    rules = rules_of(mold, version)
+    have = {r["id"] for r in rules}
+    cited: dict[str, list[str]] = {}
+    for name, f in M.fields_of(mold, version).items():
+        rid = str(f.get("rule") or "").strip()
+        if rid and rid not in have and f.get("source") != "DEFAULT":
+            cited.setdefault(rid, []).append(f"{name}: \"{f.get('quote', '')}\"")
+    return rules + [{"id": r, "text": f"{r} " + "; ".join(q)} for r, q in sorted(cited.items())]
+
+
 def _export(repo_dir: Path, sha: str, dest: Path) -> None:
     arch = subprocess.run(["git", "archive", "--format=tar", sha], cwd=repo_dir, capture_output=True, timeout=60)
     if arch.returncode:
@@ -65,7 +78,8 @@ def _export(repo_dir: Path, sha: str, dest: Path) -> None:
     subprocess.run(["tar", "-x", "-C", str(dest)], input=arch.stdout, check=True, timeout=60)
 
 
-def run_checks(product_dir: Path, sha: str, mold: dict, version: str, cdir: Path | None = None) -> dict:
+def run_checks(product_dir: Path, sha: str, mold: dict, version: str, cdir: Path | None = None,
+               engine: str = "halden") -> dict:
     cdir = cdir or checks_dir()
     expected = {k: f["value"] for k, f in M.fields_of(mold, version).items()}
     with tempfile.TemporaryDirectory() as td:
@@ -77,8 +91,8 @@ def run_checks(product_dir: Path, sha: str, mold: dict, version: str, cdir: Path
         # the runner loads the checks, then restricts itself to this copy + Python before importing product code
         sb = {"exec": str(sandbox.LAUNCHER), "ro": sandbox.SYSTEM_RO + sandbox.python_paths() + [str(copy)],
               "rw": ["/dev/null"], "required": True}
-        inp.write_text(json.dumps({"version": version, "expected": expected, "rules": rules_of(mold, version),
-                                   "sandbox": sb}))
+        inp.write_text(json.dumps({"version": version, "expected": expected, "rules": mold_rules(mold, version),
+                                   "sandbox": sb, "engine": engine, "product_id": mold.get("product_id")}))
         env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": td, "TMPDIR": td, "LANG": "C.UTF-8",
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"}       # no API keys reach product code
         p = subprocess.run([sys.executable, str(cdir / "runner.py"), str(copy), str(inp)], cwd=td, env=env,
@@ -149,38 +163,50 @@ async def examine(mold: dict, version: str, ask=None) -> dict:
 
 
 async def gate(repo, mold: dict, version: str, sha: str, ledger, change: str | None = None, cdir: Path | None = None,
-               ask=None) -> dict:
+               ask=None, engine: str = "halden") -> dict:
+    """Release only if: every rule of the version has at least one hidden check that RAN, every check passed
+    (money checks twice), and the examiner found no confirmed contradiction. A version whose mold has no rules at
+    all is released but recorded as UNVERIFIED (nothing to check it against), never as verified."""
     t0 = time.time()
     cdir = cdir or checks_dir()
     if not outside_builders(cdir):
         raise RuntimeError(f"hidden checks at {cdir} are inside a builder's repo")
-    report = await asyncio.to_thread(run_checks, repo.dir, sha, mold, version, cdir)
+    rules = mold_rules(mold, version)
+    report = await asyncio.to_thread(run_checks, repo.dir, sha, mold, version, cdir, engine)
     ex = await examine(mold, version, ask)
-    release = bool(report.get("ok")) and not ex.get("block")
+    uncovered = list(report.get("uncovered") or [])
+    if rules and not report.get("results") and not uncovered and not report.get("error"):
+        uncovered = [r["id"] for r in rules]
+    unverified = "no rules" if not rules and not report.get("error") else None
+    release = bool(report.get("ok")) and not ex.get("block") and not uncovered
     failed = [r["id"] for r in report.get("results", []) if not r["ok"]]
-    why = ("released" if release else
-           f"refused: {'checks failed ' + str(failed) if failed else ''}{report.get('error', '')[:200]}"
-           f"{' examiner contradicts ' + str(ex.get('blocking')) if ex.get('block') else ''}")
+    why = ("released" + (" UNVERIFIED: no rules in the mold, nothing was checked" if unverified else "")
+           if release else
+           f"refused: {'checks failed ' + str(failed) + ' ' if failed else ''}"
+           f"{'rules without a check ' + str(uncovered) + ' ' if uncovered else ''}{report.get('error', '')[:200]}"
+           f"{' examiner contradicts ' + str(ex.get('blocking')) if ex.get('block') else ''}").strip()
     try:
         crev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=cdir, capture_output=True, text=True,
                               timeout=10).stdout.strip() or None
     except Exception:  # noqa: BLE001
         crev = None
     rec = {"t": round(time.time(), 3), "product_id": repo.product_id, "version": version, "commit": sha,
-           "checks_dir": str(cdir), "checks_commit": crev, "release": release, "why": why,
+           "checks_dir": str(cdir), "checks_commit": crev, "engine": engine, "release": release, "why": why,
+           "unverified": unverified, "rules": [r["id"] for r in rules],
            "results": report.get("results", []), "coverage": report.get("coverage", {}),
-           "uncovered_rules": report.get("uncovered", []), "examiner": ex, "error": report.get("error")}
+           "uncovered_rules": uncovered, "examiner": ex, "error": report.get("error")}
     with open(config.LEDGER / f"gate_{repo.product_id}.jsonl", "a") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     from .ledger import usage_tokens
     tin, tout = usage_tokens(ex) if ex.get("usage") else (0, 0)
     n_ok = sum(r["ok"] for r in report.get("results", []))
-    summary = (f"{n_ok}/{len(report.get('results', []))} hidden checks passed, uncovered rules "
-               f"{report.get('uncovered') or 'none'}, examiner {ex.get('model') or ex.get('skipped')}: {why}")
+    summary = (("UNVERIFIED: no rules; " if unverified else "")
+               + f"{n_ok}/{len(report.get('results', []))} hidden checks passed for {len(rules)} rules, uncovered "
+               f"rules {uncovered or 'none'}, examiner {ex.get('model') or ex.get('skipped')}: {why}")
     ledger.add(run_id=mold["run_id"], version=version, stage="gate", model=ex.get("model") or "none",
                tokens_in=tin, tokens_out=tout, time_s=time.time() - t0, commit=sha, repo=str(repo.dir),
                change=change, note=summary[:300])
-    log.info("GATE %s v%s: %s", repo.product_id, version, summary)
+    (log.error if unverified or not release else log.info)("GATE %s v%s: %s", repo.product_id, version, summary)
     return {"release": release, "summary": summary, "why": why, "record": f"ledger/gate_{repo.product_id}.jsonl"}
 
 
