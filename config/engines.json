@@ -1,5 +1,5 @@
 {
  "note": "Which decision engine serves a product, by the brief's scenario id. 'halden' = the hand-tested deterministic engine (harness/desk.py + rules.py, R1-R12); 'generic' = model plan + code validation (harness/generic_desk.py). Any scenario not listed gets 'generic'. Set factory-contract-check to 'generic' to try the generic path in a free contract-check run.",
- "by_scenario": {"halden-trail": "halden", "factory-contract-check": "halden"},
+ "by_scenario": {"halden-trail": "halden", "factory-contract-check": "generic"},
  "default": "generic"
 }
