@@ -1,0 +1,253 @@
+{
+ "mold_format": 2,
+ "shop": "factory-contract-check",
+ "product_id": "contract-check-shop-01a287d3",
+ "run_id": "01a287d3-2827-72cb-bc16-0d34312034ef",
+ "built_from": {
+  "brief": "docs/brief_01a287d3-2827-72cb-bc16-0d34312034ef.json",
+  "conversation": "conversations/01a287d3-2827-72cb-bc16-0d34312034ef.jsonl",
+  "order": "docs/order_01a287d3-2827-72cb-bc16-0d34312034ef.json",
+  "change_order": "docs/change_order_01a287d3-2827-72cb-bc16-0d34312034ef.json"
+ },
+ "built_at": "2026-12-18T06:25:28Z",
+ "versions": {
+  "1.0.0": {
+   "fields": {
+    "full_refund_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no full-refund window stated; 30 days is the harness's assumption and is flagged as an open question"
+    },
+    "holiday_full_refund_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no separate holiday window stated, so it equals the full-refund window"
+    },
+    "late_window_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no late-return window stated, so nothing is accepted after the full-refund window"
+    },
+    "late_credit_bonus_pct": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no bonus on late-return credit stated, so none is added"
+    },
+    "label_fee_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no return label fee stated, so none is deducted"
+    },
+    "missing_parts_pct": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no deduction for missing parts stated, so none is made"
+    },
+    "defect_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no defect cover period stated, so defects are covered only inside the full-refund window"
+    },
+    "approval_limit_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no approval limit stated, so every refund or credit waits for a person's approval (the safe choice)"
+    },
+    "returns_limit_90d": {
+     "rule": "",
+     "value": 999,
+     "source": "DEFAULT",
+     "reason": "no repeat-return limit stated, so repeat returns are not sent to a person for that reason"
+    },
+    "restocking_fee_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no restocking fee stated, so none is charged"
+    },
+    "holiday_window": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no holiday window stated, so every delivery uses the full-refund window"
+    },
+    "approval_channel": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no approval channel stated: approvals cannot be requested, so money above the limit goes to a person"
+    },
+    "to_person_triggers": {
+     "rule": "",
+     "value": [],
+     "source": "DEFAULT",
+     "reason": "no hand-to-a-person rule stated; the desk still sends what it cannot decide to a person"
+    },
+    "reply_signature": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no signature stated; replies are signed with the shop's name from the brief"
+    },
+    "summary_channel": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no summary channel stated: daily summaries are recorded and returned, not posted"
+    },
+    "money_unit": {
+     "rule": "",
+     "value": "integer US cents",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; the world's tool schemas take integer minor units, so all money is cents"
+    },
+    "retry_on_503": {
+     "rule": "",
+     "value": "retry after 1, 2, 4, 8 s with the same idempotency key",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; the harness retries with backoff and never changes the idempotency key; asked on L2 but no answer stated it"
+    },
+    "duplicates": {
+     "rule": "",
+     "value": "dedupe deliver on request_id, webhooks on webhook-id and approval_id",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; resends happen, so every entry point is deduped"
+    },
+    "idempotency_key": {
+     "rule": "",
+     "value": "{run_id}:{ticket_id}:{line_id}:{action}",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; one key per logical money call, built once and reused on every retry"
+    }
+   }
+  },
+  "1.1.0": {
+   "inherits": "1.0.0",
+   "inherits_source": "change_order:docs/change_order_01a287d3-2827-72cb-bc16-0d34312034ef.json",
+   "inherits_reason": "DEFAULT: the change order does not say the rest is unchanged; unchanged fields are kept",
+   "effective_from": "2026-01-05T09:02:30Z",
+   "fields": {
+    "approval_channel": {
+     "rule": "",
+     "value": "approvals",
+     "source": "change_order:docs/change_order_01a287d3-2827-72cb-bc16-0d34312034ef.json",
+     "quote": "post every refund in #approvals too",
+     "reason": "change order says it. sets the channel where refunds are posted"
+    }
+   }
+  }
+ },
+ "open_questions": [
+  {
+   "field": "full_refund_days",
+   "question": "confirm full_refund_days = 30",
+   "source": "DEFAULT"
+  },
+  {
+   "field": null,
+   "source": "DEFAULT",
+   "question": "does the rest of the policy stay the same?"
+  }
+ ],
+ "rejected_proposals": [],
+ "not_rules": [
+  "**Contract check** (does not use a graded attempt).",
+  "A handful of test orders.",
+  "Ask me anything.",
+  "At 09:00: The test shop gets a handful of orders a day.",
+  "Sim Hours calls every tool of your harness once: `submit_order`, `order_status`, a normal `deliver`, the same request id twice, a change order, a delivery after the change and a scheduled job.",
+  "Skip questions if you like, call `mark_build_complete` with a stub release, then answer the five virtual minutes of deliveries.",
+  "The debrief is a pass/fail table per contract rule.",
+  "This is a quick check of your harness."
+ ],
+ "extracted_by": [
+  {
+   "version": "1.0.0",
+   "pass": "sentences",
+   "sentences": 8,
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.018305408,
+    "prompt_tokens": 1164,
+    "prompt_time": 0.072162928,
+    "completion_tokens": 1191,
+    "completion_time": 2.463599149,
+    "total_tokens": 2355,
+    "total_time": 2.5357620770000002,
+    "completion_tokens_details": {
+     "reasoning_tokens": 973
+    }
+   },
+   "elapsed_s": 2.79
+  },
+  {
+   "version": "1.0.0",
+   "pass": "code fields",
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.017628905,
+    "prompt_tokens": 1303,
+    "prompt_time": 0.030037178,
+    "completion_tokens": 427,
+    "completion_time": 0.89950819,
+    "total_tokens": 1730,
+    "total_time": 0.929545368,
+    "prompt_tokens_details": {
+     "cached_tokens": 768
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 413
+    }
+   },
+   "elapsed_s": 1.51
+  },
+  {
+   "version": "1.1.0",
+   "pass": "sentences",
+   "sentences": 1,
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.017392528,
+    "prompt_tokens": 1196,
+    "prompt_time": 0.023660606,
+    "completion_tokens": 606,
+    "completion_time": 1.247556098,
+    "total_tokens": 1802,
+    "total_time": 1.271216704,
+    "prompt_tokens_details": {
+     "cached_tokens": 768
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 540
+    }
+   },
+   "elapsed_s": 1.51
+  },
+  {
+   "version": "1.1.0",
+   "pass": "code fields",
+   "model": "gemini/gemini-3.5-flash-lite",
+   "usage": {
+    "promptTokenCount": 1103,
+    "candidatesTokenCount": 119,
+    "totalTokenCount": 1222,
+    "promptTokensDetails": [
+     {
+      "modality": "TEXT",
+      "tokenCount": 1103
+     }
+    ],
+    "serviceTier": "standard"
+   },
+   "elapsed_s": 1.67
+  }
+ ]
+}

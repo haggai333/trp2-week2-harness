@@ -1,0 +1,9 @@
+{
+ "run_id": "01a287d3-2827-72cb-bc16-0d34312034ef",
+ "order_id": "check-change-1",
+ "kind": "change",
+ "product_id": "contract-check-shop-01a287d3",
+ "client_name": "Contract check shop",
+ "virtual_now": "2026-01-05T09:02:30Z",
+ "request_text": "From now on, post every refund in #approvals too."
+}

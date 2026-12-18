@@ -10,3 +10,13 @@
 {"t": 1797511982.26, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.42, "tokens_in": 510, "tokens_out": 951, "list_price_usd": 0.00042906, "billed_usd": 0.0}
 {"t": 1797512406.301, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 3.13, "tokens_in": 447, "tokens_out": 972, "list_price_usd": 0.00042591, "billed_usd": 0.0}
 {"t": 1797512408.799, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 1.76, "tokens_in": 510, "tokens_out": 951, "list_price_usd": 0.00042906, "billed_usd": 0.0}
+{"t": 1797575110.765, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 1.78, "tokens_in": 1164, "tokens_out": 716, "list_price_usd": 0.00089248, "billed_usd": 0.0}
+{"t": 1797575113.088, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 2.32, "tokens_in": 1303, "tokens_out": 941, "list_price_usd": 0.0010981, "billed_usd": 0.0}
+{"t": 1797575119.505, "purpose": "intent", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 0.903, "tokens_in": 428, "tokens_out": 261, "list_price_usd": 0.00032655, "billed_usd": 0.0}
+{"t": 1797575126.982, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 2.79, "tokens_in": 1164, "tokens_out": 1191, "list_price_usd": 0.00122973, "billed_usd": 0.0}
+{"t": 1797575128.495, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 1.51, "tokens_in": 1303, "tokens_out": 427, "list_price_usd": 0.00073316, "billed_usd": 0.0}
+{"t": 1797575130.013, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": true, "error": "", "time_s": 1.51, "tokens_in": 1196, "tokens_out": 606, "list_price_usd": 0.00082494, "billed_usd": 0.0}
+{"t": 1797575130.225, "purpose": "mold", "model": "groq/openai/gpt-oss-120b", "ok": false, "error": "HTTPStatusError", "time_s": 0.21, "tokens_in": 0, "tokens_out": 0, "list_price_usd": 0.0, "billed_usd": 0.0}
+{"t": 1797575131.898, "purpose": "mold", "model": "gemini/gemini-3.5-flash-lite", "ok": true, "error": "", "time_s": 1.67, "tokens_in": 1103, "tokens_out": 119, "list_price_usd": null, "billed_usd": 0.0}
+{"t": 1797575133.079, "purpose": "examiner", "model": "groq/openai/gpt-oss-20b", "ok": true, "error": "", "time_s": 0.58, "tokens_in": 203, "tokens_out": 167, "list_price_usd": 9.463e-05, "billed_usd": 0.0}
+{"t": 1797575136.6, "purpose": "intent", "model": "gemini/gemini-3.5-flash-lite", "ok": true, "error": "", "time_s": 1.979, "tokens_in": 350, "tokens_out": 90, "list_price_usd": null, "billed_usd": 0.0}
