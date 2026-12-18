@@ -46,6 +46,7 @@ TOOLS = {
     "policy_list": tool(), "policy_read": tool("page_id", page_id=S),
     "kitchen_get_cutoffs": tool(week=S),
     "view": tool(), "ask_person": tool("person", "question", person=S, question=S),
+    "practice_reset": tool(instance=S),
     "kitchen_file_packing_report": tool("week", "items", "idempotency_key", week=S,
                                         items={"type": "array"}, total_boxes={"type": "integer"}, notes=S,
                                         idempotency_key=K),

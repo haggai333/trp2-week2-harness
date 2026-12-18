@@ -9,8 +9,8 @@ import asyncio, json, logging, time
 
 import httpx
 
-from . import config
-from .intent import cooling, note_429
+from . import budget, config
+from .intent import cooling, is_quota, note_429
 
 log = logging.getLogger("llm")
 
@@ -18,7 +18,7 @@ log = logging.getLogger("llm")
 async def _post(name: str, url: str, headers: dict, body: dict, timeout: float) -> httpx.Response:
     async with httpx.AsyncClient(timeout=timeout) as c:
         r = await asyncio.wait_for(c.post(url, headers=headers, json=body), timeout)
-    if r.status_code == 429:
+    if r.status_code == 429 or is_quota(r):
         note_429(name, r)
     r.raise_for_status()
     return r
@@ -68,12 +68,13 @@ async def json_chat(system: str, user: str, timeout: float = 90.0, only: list[st
                 order.append(("groq", partial(_groq_model, model=name), config.GROQ_API_KEY))
             elif prov == "gemini":
                 order.append(("gemini", partial(_gemini_models, models=[name]), config.GEMINI_API_KEY))
-        return await _run(order, system, user, timeout, purpose)
+        return await _run([o for o in order if budget.allowed(o[0])], system, user, timeout, purpose)
     from .routing import back_if_cooled
     order = [("groq", _groq, config.GROQ_API_KEY), ("gemini", _gemini, config.GEMINI_API_KEY)]
     back_if_cooled("groq", cooling("groq"), "groq", "gemini")
     if cooling("groq"):
         order = order[1:]
+    order = [o for o in order if budget.allowed(o[0])]          # per-run budget cap (harness/budget.py)
     return await _run(order, system, user, timeout, purpose)
 
 

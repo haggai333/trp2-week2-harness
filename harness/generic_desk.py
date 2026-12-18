@@ -24,14 +24,15 @@ log = logging.getLogger("generic")
 
 
 # ------------------------------------------------------------------------------------------------ rules (the mold)
-def mold_context(mold: dict, version: str) -> dict:
+def mold_context(mold: dict, version: str, shop: str = "") -> dict:
     from .gate import rules_of
     try:
         rules = rules_of(mold, version) if mold else []
     except Exception as e:  # noqa: BLE001
         log.warning("rules_of failed: %s", e)
         rules = []
-    return P.context(mold or {}, version, rules)
+    from .shops import timezone_name
+    return P.context(mold or {}, version, rules, tz_name=timezone_name((mold or {}).get("shop") or shop))
 
 
 def load_mold(product: dict, version: str) -> dict | None:
@@ -172,7 +173,7 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
     info = {"engine": "generic", "rules": [], "amount_cents": 0, "policy": f"mold {version}", "policy_version": version}
     try:
         mold = mold if mold is not None else load_mold(product, version)
-        ctx = mold_context(mold or {}, version)
+        ctx = mold_context(mold or {}, version, str(product.get("shop") or ""))
         ctx["aliases"] = ALIASES
         ctx["schemas"] = {lg: w.schema("app", lg) for lg in set(LOGICAL.values())}
         now = parse_aware(virtual_now) or datetime.now(timezone.utc)

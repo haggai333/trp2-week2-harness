@@ -454,6 +454,27 @@ def _resolve_defaults(fields: dict, unanswered: list, open_q: list, only: list[s
             open_q.append({"field": name, "question": f"confirm {name} = {dv!r}", "source": "DEFAULT"})
 
 
+def apply_shop_config(fields: dict, shop: str, open_q: list) -> None:
+    """The shop's configured time zone (config/shops.json, e.g. Larkspur Pantry = Europe/Dublin) wins over what was
+    read from people: "Irish time" is not a zone name, and cutoffs must never fall back to UTC. Kept as stated when
+    it already names the same zone; otherwise replaced by a DEFAULT whose reason quotes what was said."""
+    from .shops import shop as shop_conf, timezone_name
+    tz = timezone_name(shop)
+    if not tz:
+        return
+    cur = fields.get("shop_timezone") or {}
+    if cur.get("source") != "DEFAULT" and cur.get("value") == tz:
+        return
+    said = (f"; discovery read {cur.get('value')!r} from {cur.get('source')} (\"{cur.get('quote', '')}\")"
+            if cur.get("source") not in (None, "DEFAULT") else "")
+    fields["shop_timezone"] = {"rule": cur.get("rule", ""), "value": tz, "source": "DEFAULT",
+                               "reason": f"set from config/shops.json ({shop_conf(shop).get('source') or 'scenario config'}): "
+                                         f"the shop's time zone is {tz}{said}"}
+    if said:
+        open_q.append({"field": "shop_timezone", "source": "DEFAULT",
+                       "question": f"people said {cur.get('value')!r}; config says {tz}: confirm the shop time zone"})
+
+
 async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Path | None = None,
                      change_order: Path | None = None, order: Path | None = None, ask_model=None,
                      shop: str = "") -> dict:
@@ -488,6 +509,7 @@ async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Pa
     unanswered = [{"name": n, "asked_lines": ls} for n, ls in asked_for.items()] + unanswered
     await _fill_code(src, ask_model, system, table, v1, CODE_NAMES, rejected, extracted_by, "1.0.0")
     _resolve_defaults(v1, unanswered, open_q)
+    apply_shop_config(v1, shop, open_q)
     v1 = {k: v1[k] for k in CODE_NAMES} | {k: v for k, v in sorted(v1.items()) if k not in CODE_NAMES}
     mold = {"mold_format": 2, "shop": shop, "product_id": product_id, "run_id": run_id,
             "built_from": {"brief": src.by_id.get("B1", {}).get("source", "").removeprefix("brief:") or None,

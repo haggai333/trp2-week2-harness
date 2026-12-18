@@ -160,9 +160,12 @@ class App:
         o = self.store.get_order(okey)
         order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
+        from . import budget
+        budget.set_run(run_id)                  # model calls of this build count against this run's budget
         self.store.put_product(pid, {"product_id": pid, "order_id": order_id, "run_id": run_id, "world": o.get("world"),
                                      "version": "", "change": None})
         w = world_from(o.get("world"), run_id)
+        w.live_locked = w.real        # phase 1: practice copy only until mark_build_complete (_release_v1 unlocks)
         self.worlds[pid] = w
         self._export_order(okey)
         try:
@@ -202,6 +205,10 @@ class App:
             p0 = self.store.get_product(pid) or {"product_id": pid}
             p0["shop"] = str(find_key(brief, "scenario") and (find_key(brief, "scenario") or {}).get("id") or "")
             self.store.put_product(pid, p0)
+            from . import shops
+            w.max_questions = shops.max_questions(p0["shop"])     # hard cap on ask_person for this order
+            log.info("SHOP %s: engine %s, time zone %s, at most %d questions", p0["shop"], self.engine_for(p0),
+                     shops.timezone_name(p0["shop"]) or "from the mold", w.max_questions)
             if self.engine_for(p0) == "halden":
                 # Halden: the hand-tested question list (runs 2-3, scored 100) and its parameter overrides
                 from .discovery import run_discovery
@@ -211,7 +218,7 @@ class App:
                 # any other shop: questions planned from the brief, roles, suggested questions and policy sections
                 from .discovery_generic import run_generic_discovery
                 disc_coro = run_generic_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {},
-                                                  deadline_s=DISCOVERY_DEADLINE_S)
+                                                  deadline_s=DISCOVERY_DEADLINE_S, max_questions=w.max_questions)
             # soft deadline inside discovery (keeps the answers so far); hard cut here as a backstop
             disc = await asyncio.wait_for(disc_coro, DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)
         except asyncio.TimeoutError:
@@ -239,6 +246,14 @@ class App:
     async def _build_v1(self, okey: str, w: World):
         run_id = self.store.get_order(okey).get("run_id") or "norun"
         await self._discover(okey, w)
+        p = self.store.get_product(self.store.get_order(okey)["product_id"]) or {}
+        if w.real and self.engine_for(p) == "generic":
+            # phase 1: smoke tests on the PRACTICE copy (factory token) only, then practice_reset; never fatal
+            from zoneinfo import ZoneInfo
+            from . import practice, shops
+            tzn = shops.timezone_name(p.get("shop"))
+            self._set(okey, state="testing", stage="testing", note="smoke tests on the practice copy")
+            await practice.smoke_bounded(w, run_id, ZoneInfo(tzn) if tzn else None)
         self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
         self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
         from . import selfcheck
@@ -310,16 +325,20 @@ class App:
         release = {"product_id": pid, "version": "1.0.0", "notes": notes}
         if w.real:
             res = None
-            for i in range(4):
-                try:
-                    res = await w.call("mark_build_complete", {"order_id": order_id, "release": release}, kind="factory")
-                    break
-                except Exception as e:  # noqa: BLE001
-                    log.error("mark_build_complete attempt %d failed: %s", i + 1, e)
-                    if "already" in str(e).lower():     # a cancelled earlier attempt did land
-                        res = {"note": "already complete", "error": str(e)[:300]}
+            try:
+                for i in range(4):
+                    try:
+                        res = await w.call("mark_build_complete", {"order_id": order_id, "release": release},
+                                           kind="factory")
                         break
-                    await asyncio.sleep(2 ** i)
+                    except Exception as e:  # noqa: BLE001
+                        log.error("mark_build_complete attempt %d failed: %s", i + 1, e)
+                        if "already" in str(e).lower():     # a cancelled earlier attempt did land
+                            res = {"note": "already complete", "error": str(e)[:300]}
+                            break
+                        await asyncio.sleep(2 ** i)
+            finally:
+                w.live_locked = False     # build over: the live copy may be used (never left locked: serving goes on)
             if res is None:
                 raise RuntimeError("mark_build_complete failed")
             jsonl(config.LOGS / f"releases_{run_id}.jsonl", {"order_id": order_id, "release": release, "result": res,
@@ -351,6 +370,8 @@ class App:
         o = self.store.get_order(okey)
         order_id = o["order_id"]
         run_id, pid = o.get("run_id") or "norun", o["product_id"]
+        from . import budget
+        budget.set_run(run_id)
         ev = self.switching[pid] = asyncio.Event()
         try:
             self._set(okey, state="building", stage="building", note="change order: building v1.1.0 beside v1.0.0")
@@ -597,6 +618,8 @@ class App:
         info = {}
         from . import routing
         calls = routing.begin()           # model calls made while this delivery is handled (for its ledger entry)
+        from . import budget
+        budget.set_run((product or {}).get("run_id") or run_id)       # this run's model budget
         if not product:
             res = {"status": "rejected", "summary": f"unknown product_id {pid}"}
         else:

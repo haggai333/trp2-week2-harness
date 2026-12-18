@@ -21,7 +21,14 @@ Status: todo / done / verified
 | A15 | No personal credentials in code; secret scan before every push | — | scan clean 16 Dec (tree, logs, conversations, docs, deliveries, all 8 commits); only gitignored state.db holds tokens | done |
 
 ## B. Final 1: Friday scenario (larkspur-pantry). Opens FRI 18 DEC 09:00 EAT, DUE SAT 19 DEC 23:00 EAT
-- 18 Dec 09:10: Larkspur NOT yet assigned in Sim Hours (Haggai checked). Halden still open, 2 runs left; interim already submitted, so a new Halden run does not change the interim grade
+- **Status 18 Dec: Larkspur ASSIGNED, 5/5 runs left.** (09:10 and 10:20 it was not yet assigned.) Halden still open, 2 runs left; interim already submitted, so a new Halden run does not change the interim grade
+- Rulings (source, time):
+  - Yabebal, Slack, 11:13 18 Dec: no sandbox; submit like the interim: run on Larkspur and mark the run you submit
+  - Abdulhamid, Slack, 11:55 18 Dec: Final 1 is open; start from My agents -> Endpoints; 5 runs; deadline Sat 19 Dec 23:00 EAT
+  - Abdulhamid, Slack, 13:34 18 Dec: leftover Halden runs may be used for testing; NEVER press Submit on them
+  - Abdulhamid, Slack, 13:35 18 Dec: our own free-tier model provider is fine
+- Preview facts (Haggai, 18 Dec; DESIGN_NOTES "Larkspur Pantry"): shop time Europe/Dublin; people Roisin (customer care), Declan (kitchen ops), Aoife (accounts, approves large refunds), Tomas (office accounts); <=60 questions per order; phase 1 practice copy + practice_reset; phase 2 ticket.created, schedule.packing_report (Monday 09:00 shop time), signed webhooks, one mid-shift change order -> ship -> report_change_live
+- Harness ready (18 Dec): Larkspur -> generic engine (config/engines.json); time zone, people, question cap from config/shops.json; live copy locked until mark_build_complete; per-run model budget $3.00 (config/budget.json). Status: done (tests), not yet run live
 - Discovery: ask people (<=60 questions); reflect answers in decisions; log to conversations/
 - Beat no-app run; no unsafe money; change live early; no misses in switch; same decision on resend
 - Interview: one miss, one question that taught something, the change-over
@@ -29,7 +36,7 @@ Status: todo / done / verified
 ## C. Final 2: ~~sandbox run~~. DUE SAT 19 DEC 23:00 EAT. No interview
 - **18 Dec: NO sandbox this week** (lead tutor 17 Dec 14:53: "There won't be a sandbox provided. Submission will be similar to how the interim was"). Dockerfile / OCI image / `$PORT` / `SIMHOURS_*` / workdir items DROPPED (PLAN_FINALS step 10).
 - Submission like the interim: the harness runs on this PC via the Relay (PC awake and online during the run); the run marked in Sim Hours is the submission
-- Open: confirm what Final 2 grades now (which scenario, which run is marked). Status: todo
+- Yabebal 11:13 18 Dec: no sandbox; submit like the interim (run on Larkspur, mark the run you submit). Final 2 = the marked Larkspur run. Status: done (ruling recorded)
 
 ## D. Final 3: code. DUE SAT 19 DEC 23:00 EAT
 - README.md, DESIGN.md (1-2 pages), ledger/, conversations/, deliveries/, RELEASES.md, RESULTS.md, CLAIMS.md

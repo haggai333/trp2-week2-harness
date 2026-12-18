@@ -126,6 +126,9 @@ class World:
         self.call_timeout: float | None = None       # None = module default CALL_TIMEOUT
         self._retired_tasks: set = set()     # delayed closes of retired connections
         self._retired: set[MCPConn] = set()
+        self.questions_asked = 0       # ask_person calls for this order (hard cap: max_questions, never exceeded)
+        self.max_questions = 60        # set from config/shops.json once the scenario is known
+        self.live_locked = False       # True during the build: only the practice copy (factory token) may be used
 
     @property
     def real(self) -> bool:
@@ -265,6 +268,16 @@ class World:
         """Call a logical tool. kind: 'app' (live services) or 'factory'."""
         if not self.real:
             raise RuntimeError("synthetic world: no calls")
+        if kind == "app" and getattr(self, "live_locked", False):
+            # Phase 1: the live copy is not touched before mark_build_complete (practice copy only)
+            log.error("LIVE COPY LOCKED: %s refused before mark_build_complete", logical)
+            raise ToolError(logical, {"error": "live_locked: the live copy is not used before mark_build_complete"})
+        if logical == "ask_person":
+            n, cap = getattr(self, "questions_asked", 0), getattr(self, "max_questions", 60)
+            if n >= cap:
+                log.error("QUESTION LIMIT: %d questions already asked for this order; not asking more", n)
+                raise ToolError(logical, {"error": f"question_limit: {cap} questions already asked for this order"})
+            self.questions_asked = n + 1          # counted before the call: concurrent questions cannot pass the cap
         await self._conn(kind)
         tool = self.resolve(kind, logical)
         if tool is None and kind == "app":

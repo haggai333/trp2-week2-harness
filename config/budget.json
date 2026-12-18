@@ -1,0 +1,5 @@
+{
+ "note": "Model budget per Sim Hours run (harness/budget.py). Every model call's billed cost comes from ledger/prices.json (free tier = $0 billed; the list price is recorded too). When the run's billed total reaches cap_usd_per_run, providers that bill more than $0 are skipped and traffic goes to the next one in 'chain' that is free; past the last model the keyword reader (ticket intent) is used, or the ticket goes to a person (generic plans). A 429 / quota answer moves traffic the same way until the provider's reset. Every switch is a line in ledger/routing.jsonl with its reason. Serving never stops because of the budget.",
+ "cap_usd_per_run": 3.00,
+ "chain": ["groq", "gemini", "keywords"]
+}

@@ -102,7 +102,8 @@ def _mold_view(mold: dict, version: str) -> str:
 
 def _tz(mold: dict, version: str):
     from zoneinfo import ZoneInfo
-    name = (M.fields_of(mold, version).get("shop_timezone") or {}).get("value")
+    from .shops import timezone_name
+    name = timezone_name(mold.get("shop")) or (M.fields_of(mold, version).get("shop_timezone") or {}).get("value")
     try:
         return ZoneInfo(str(name)) if name else None, str(name or "UTC (none stated)")
     except Exception:  # noqa: BLE001
@@ -179,7 +180,8 @@ def reference_outcome(c: dict, ctx: dict, tz) -> tuple[str, int, list[str]]:
 
 def reference_ctx(mold: dict, version: str) -> dict:
     from . import plan as P
-    ctx = P.context(mold, version, G.rules_of(mold, version))
+    from .shops import timezone_name
+    ctx = P.context(mold, version, G.rules_of(mold, version), tz_name=timezone_name(mold.get("shop")))
     ctx["schemas"] = {lg: (lg, {"properties": {}, "required": []}) for lg in set(P.LOGICAL.values())}
     ctx["aliases"] = {}
     return ctx

@@ -85,7 +85,7 @@ async def handle_schedule(w, kind: str, payload: dict, *, product_id: str, run_i
     if job == "packing_report":
         from .packing import packing_report
         return await packing_report(w, store, payload or {}, product_id=product_id, run_id=run_id,
-                                    virtual_now=virtual_now)
+                                    virtual_now=virtual_now, shop=shop)
     if job not in ("daily_summary", "weekly_report"):
         log.info("SCHEDULE %s: no job defined for the desk; recorded, nothing done", kind)
         return {"status": "handled", "summary": f"{kind}: no scheduled job defined for the refund desk; recorded, "

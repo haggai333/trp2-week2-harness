@@ -109,6 +109,16 @@ Total: 18 entries, 8224 tokens in, 9753 tokens out, 36.769 s, list price $0.0085
 
 No deliveries recorded in the ledger for this product (built offline or not yet served).
 
+## Budget per run
+
+From the product ledgers (`ledger/<product>.jsonl`, every entry of the run: factory stages and deliveries) and the cap in `config/budget.json` ($3.00 per run). Cost per delivery = the run's whole cost / its deliveries. Remaining = cap - billed.
+
+| run | entries | deliveries | list price | billed | list price per delivery | billed per delivery | cap | remaining |
+|---|---:|---:|---|---|---|---|---|---|
+| 01a27ed8-f4c2-753f-b3d9-7fac4b73a445 | 18 | 0 | $0.008592 + 1 unknown | $0.000000 | - | - | $3.00 | $3.000000 |
+| 01a287d3-2827-72cb-bc16-0d34312034ef | 21 | 3 | $0.003237 + 2 unknown | $0.000000 | $0.001079 + unknown | $0.000000 | $3.00 | $3.000000 |
+| 01a287f1-6412-76b7-8367-7c768441a666 | 21 | 3 | $0.002588 + 3 unknown | $0.000000 | $0.000863 + unknown | $0.000000 | $3.00 | $3.000000 |
+
 ## Routing changes and their measured effect
 
 From `ledger/routing.jsonl` (changes) and `ledger/model_calls.jsonl` (every model call). Effect = the 20 calls before the change vs the 20 calls after it.

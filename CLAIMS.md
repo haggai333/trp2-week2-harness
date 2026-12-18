@@ -25,7 +25,7 @@ the file behind it. Known gaps follow, then a note to the client.
 
 ## Known gaps
 
-- **The Friday product does not exist yet.** Larkspur Pantry was not assigned when this was written. The parts built for it have run only on a fake Larkspur world made from the tool names in the Sim Hours Factory contract guide (`tests/fake_larkspur.py`):
+- **The Friday product does not exist yet.** Larkspur Pantry was assigned on 18 Dec and has not been run yet. The parts built for it have run only on a fake Larkspur world made from the tool names in the Sim Hours Factory contract guide (`tests/fake_larkspur.py`):
   - the generic discovery (D17);
   - the generic decision engine (D15);
   - the examiner-written checks (D16).
@@ -60,6 +60,11 @@ the file behind it. Known gaps follow, then a note to the client.
   - Generic products' checks are written by examiner models and committed by `factory-examiner`.
 - **The planted bugs are mutations we chose.** Bugs we did not think of are not measured.
 - **Builder isolation needs Linux Landlock.** It is verified on this PC (kernel 6.8). Where Landlock is unavailable, nothing is built or released. There is no sandbox or container this week; the harness runs on this PC through the relay.
+- **Signed webhooks are not verified.** Larkspur's phase-2 webhooks are signed, but we have no signing secret or scheme. Deliveries reach us only through the authenticated Sim Hours relay, and every webhook is still deduped by webhook id and approval id; a forged webhook inside the relay would not be caught.
+- **The budget cap only bites on a paid tier.** Both our providers are on free tiers, so every call is billed $0 and the $3.00 cap (`config/budget.json`) is never reached in our runs; it is tested with a paid tier simulated (`tests/test_larkspur_prep.py`). A paid call whose price is unknown (no verified price) adds $0 to the run's total. A model call made outside an order, change or delivery task is counted against the run the front door saw last.
+- **The practice smoke is read-only.** It checks tool schemas and reads cutoffs, an order, its payment and tickets on the practice copy, then calls `practice_reset`; it does not try a refund or a skip there. The first write to a real Larkspur tool happens on the live copy after `mark_build_complete`.
+- **The packing report is filed when Sim Hours asks for it.** The record says when it was due (Monday 09:00 shop time of that ISO week, our reading of the preview) and whether it was on time; the harness does not file it on its own clock.
+- **Persona ids are not known yet.** Larkspur's role hints are matched by persona id or first name, accents ignored (Róisín = Roisin); a person named differently in the brief is routed by the brief's own role words only.
 - **Interim releases have no product repository.** The 16 interim release lines are kept word for word in [INTERIM_RUNS.md](INTERIM_RUNS.md), not in RELEASES.md.
 
 ## Note to the client

@@ -1,7 +1,8 @@
 """Model routing records (PLAN_FINALS step 8).
 
-* ledger/model_calls.jsonl: every model call: t, purpose (intent | mold | examiner), model, ok, error, time_s, tokens,
-                            list_price_usd (verified list price) and billed_usd (free tier = 0).
+* ledger/model_calls.jsonl: every model call: t, purpose (intent | mold | examiner | plan), model, ok, error, time_s,
+                            tokens, list_price_usd (verified list price), billed_usd (free tier = 0) and run_id
+                            (the run's budget, harness/budget.py).
 * ledger/routing.jsonl:     every routing change: t, from, to, reason (e.g. a 429 puts Groq on cooldown, so traffic
                             goes to Gemini until the reset; the cooldown ends, so traffic goes back to Groq).
 * A per-delivery collector (contextvar) sums the calls made while one deliver is handled, for its ledger entry.
@@ -37,6 +38,9 @@ def record_call(purpose: str, model: str, ok: bool, time_s: float, tokens_in: in
            "time_s": round(time_s, 3), "tokens_in": int(tokens_in), "tokens_out": int(tokens_out),
            "list_price_usd": list_price_usd(model, tokens_in, tokens_out) if ok else 0.0}
     rec["billed_usd"] = billed_usd(model, rec["list_price_usd"]) if ok else 0.0
+    from . import budget
+    rec["run_id"] = budget.current_run()
+    budget.add(rec["run_id"], rec["billed_usd"])
     _append("model_calls.jsonl", rec)
     c = _collector.get()
     if c is not None:

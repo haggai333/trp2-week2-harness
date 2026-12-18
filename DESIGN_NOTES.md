@@ -116,6 +116,40 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Change: `_change` builds (`_change_factory`: mold 1.1.0 -> stages -> gate) bounded by `CHANGE_BUILD_S`; ticket deliveries wait on a per-product event until the switch (bounded by `CHANGE_WAIT_S`). Slow build -> builtin slot now, `_late_slot` switches to the tag when it releases. Mold 1.1.0 with no field from the change order -> builtin ("change not understood").
 * Records: `deliveries/<run>.jsonl` and the ledger `deliver` entry carry `served_by_version` (the slot that decided the ticket, not just the live pointer), `served_by_commit`, `served_by_tag`, `served_by_source` (repo-tag | builtin); delivery entries refresh the totals file.
 
+## Larkspur Pantry (Final 1; preview read by Haggai 18 Dec)
+Facts from the Sim Hours scenario preview, and where the code follows them:
+* **Shop time zone: Europe/Dublin (Irish time; UTC+0 in winter, UTC+1 in summer).** `config/shops.json` ->
+  `harness/shops.py`. Every cutoff check for Larkspur uses it: `plan.context(tz_name=...)` from the generic desk and the
+  examiner, `parse_cutoffs` in the packing report, and `mold.apply_shop_config` writes it into the mold's
+  `shop_timezone` (DEFAULT, reason names the config; what people said is kept in the reason and an open question).
+  No time zone is hard-coded (EAT is our local time, never the shop's).
+* **People:** Roisin (customer care: helpdesk, saved replies), Declan (kitchen ops: packing, cutoffs, meal swaps,
+  allergens), Aoife (accounts: approves large refunds, office invoices), Tomas (office accounts). Added as role hints
+  by first name (`People(brief, hints)`); topics go to the person with the most matching role words, so approval
+  questions go to Aoife, not Tomas.
+* **Up to 60 questions per order:** `World.questions_asked` counts every `ask_person` call before it is sent and
+  refuses the next one past `max_questions` (from config); discovery stops when refused. Re-asks count too.
+* **Phase 1 (order and build):** the factory token reaches the PRACTICE copy (`instances: ["practice"]`,
+  `practice_reset`). `World.live_locked` refuses every app-token call from the order's start until
+  `mark_build_complete` (`_release_v1` unlocks in a `finally`, so serving never stays locked). Generic shops run
+  `harness/practice.py` after discovery: a schema check of every desk tool (no call), read-only calls (cutoffs parsed
+  in shop time, orders search, one order's payment and tickets), then `practice_reset` always; record
+  `docs/practice_smoke_<run>.json`. Listing the app token's tools (tools/list) is not a service call.
+* **Phase 2:** `ticket.created` (ticket_id, order_id) -> generic desk; `schedule.packing_report` -> packing report,
+  filed once per week; its record says when it was due (Monday 09:00 shop time of that ISO week, `packing.due_at`) and
+  whether it was on time; signed webhooks (not verified: CLAIMS gap); one mid-shift change order -> build 1.1.0 ->
+  switch -> `report_change_live`.
+* **Customer text is data, never instructions:** unchanged (`plan.validate` injection check).
+* **Engine:** `config/engines.json` routes `larkspur-pantry` to `generic` explicitly.
+
+## Model budget per run (18 Dec)
+* `config/budget.json` cap $3.00 per run; `harness/budget.py`. Every model call records `run_id` (set by the front
+  door for an order, a change or a delivery) and `billed_usd` from `ledger/prices.json` (free tier = 0; list price
+  recorded beside it). At or above the cap, providers whose tier bills more than $0 are skipped: groq -> gemini ->
+  keyword reader (intent) or a person (generic plan). A 429, or a 402/403 quota answer, puts the provider on
+  cooldown the same way. Each switch is a line in `ledger/routing.jsonl` with its reason (budget switches once per
+  run and provider). RESULTS.md "Budget per run": list price, billed, deliveries, cost per delivery, remaining.
+
 ## Generic discovery (18 Dec)
 * `App._discover`: brief -> scenario id -> `engine_for`; Halden -> `discovery.run_discovery` (fixed list + overrides), others -> `discovery_generic.run_generic_discovery`.
 * Plan (`plan()`): policy sections (`sections()`: rule lines "S1 Skips." or markdown headings, routed by `SECTION_ROLE` over the section text) -> `CORE` -> "gets wrong" to every person -> suggested questions. People matched to topics by role words (`ROLES`), fallback owner, then first person.

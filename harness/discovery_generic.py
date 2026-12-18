@@ -28,7 +28,7 @@ The deadline is soft (no new question once spent; an in-flight one is abandoned)
 """
 from __future__ import annotations
 
-import asyncio, logging, re, time
+import asyncio, unicodedata, logging, re, time
 
 from . import config
 from .discovery import MAX_QUESTIONS, answer_text
@@ -44,10 +44,11 @@ HEADING = re.compile(r"^\s{0,3}#{1,4}\s+(.{2,60}?)\s*#*\s*$")
 
 # role words -> topics they answer (matched against a person's id, role and display name)
 ROLES = {
-    "money": ("finance", "money", "account", "billing", "payment", "cfo", "controller"),
+    "money": ("finance", "money", "account", "billing", "payment", "cfo", "controller", "approv", "refund", "invoice"),
     "ops": ("operation", "head", "manager", "director", "owner", "founder", "ceo", "lead"),
-    "kitchen": ("kitchen", "fulfil", "warehouse", "logistic", "packing", "chef", "production", "delivery"),
-    "support": ("support", "service", "customer", "care", "agent", "cx"),
+    "kitchen": ("kitchen", "fulfil", "warehouse", "logistic", "packing", "chef", "production", "delivery", "cutoff",
+                "allergen", "swap"),
+    "support": ("support", "service", "customer", "care", "agent", "cx", "helpdesk", "saved repl"),
     "it": ("it", "engineer", "tech", "system", "developer", "platform", "ops-eng", "sre"),
     "owner": ("owner", "founder", "ceo", "head"),
 }
@@ -90,11 +91,18 @@ def _sentence_with(text: str, pat: str) -> str:
 
 
 class People:
-    def __init__(self, brief: dict):
+    def __init__(self, brief: dict, hints: dict | None = None):
+        """hints: role notes by first name or id from config/shops.json (e.g. Larkspur: aoife = accounts, approves
+        large refunds), added to the persona's own role words for routing."""
         self.items = [p for p in (brief.get("personas") or []) if isinstance(p, dict) and p.get("id")]
+        self.hints = {str(k).lower(): str(v) for k, v in (hints or {}).items()}
 
     def words(self, p) -> str:
-        return " ".join(str(p.get(k) or "") for k in ("id", "role", "display_name")).lower()
+        own = " ".join(str(p.get(k) or "") for k in ("id", "role", "display_name")).lower()
+        plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", str(x).lower())  # noqa: E731
+                                  if not unicodedata.combining(c))                          # Róisín -> roisin
+        hint = self.hints.get(plain(p["id"])) or self.hints.get(plain(self.first_name(p))) or ""
+        return (own + " " + hint.lower()).strip()
 
     def first_name(self, p) -> str:
         name = str(p.get("display_name") or p["id"]).split("·")[0].strip()
@@ -104,9 +112,10 @@ class People:
         """The person whose role fits the topic group best; else the owner; else the first person."""
         for g in (group, "owner", "ops"):
             keys = ROLES.get(g, ())
-            hit = [p for p in self.items if any(re.search(r"\b" + re.escape(k), self.words(p)) for k in keys)]
-            if hit:
-                return hit[0]["id"]
+            score = {p["id"]: sum(bool(re.search(r"\b" + re.escape(k), self.words(p))) for k in keys) for p in self.items}
+            best = max(score.values(), default=0)
+            if best:                                  # most matching role words; ties: the earlier persona
+                return next(p["id"] for p in self.items if score[p["id"]] == best)
         return self.items[0]["id"] if self.items else None
 
     def named_in(self, text: str, besides: str) -> str | None:
@@ -212,6 +221,7 @@ TZ_HINT = re.compile(r"\b([A-Z][a-z]+/[A-Z][A-Za-z_]+)\b|\b(utc|gmt|eastern|cent
 async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, deadline_s: float | None = None,
                                 max_questions: int = MAX_QUESTIONS) -> dict:
     conv = config.CONVERSATIONS / f"{run_id}.jsonl"
+    max_questions = min(max_questions, int(getattr(w, "max_questions", max_questions) or max_questions))
     loop = asyncio.get_running_loop()
     t_end = loop.time() + deadline_s if deadline_s else None
     cut = {"at": None}
@@ -250,7 +260,9 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
         log.error("policy_list/read failed: %s", e)
 
     # 2. plan, then ask in order; follow-ups go to the front of the queue
-    people = People(brief)
+    from .shops import people_hints
+    scenario = str(((brief.get("scenario") or {}) if isinstance(brief.get("scenario"), dict) else {}).get("id") or "")
+    people = People(brief, people_hints(scenario))
     queue = plan(brief, pages, people)
     planned = len(queue)
     st = {"asked": 0, "routed": 0, "followups": 0, "tz": False, "limit": PARALLEL, "serial": None}
@@ -276,7 +288,7 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
         return None
 
     async def worker():
-        while st["asked"] < max_questions:
+        while st["asked"] < max_questions and not st.get("stop"):
             item = take()
             if item is None:
                 if not queue and not busy:
@@ -310,6 +322,10 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
                 busy.discard(item["who"])
             took = loop.time() - t0
             err = str(a.get("error")) if isinstance(a, dict) and a.get("error") else ""
+            if "question_limit" in err:            # the world client's hard cap: never more questions
+                st["asked"] -= 1
+                st["stop"] = True
+                continue
             limited = bool(err and RATE_LIMITED.search(err))
             if limited:
                 serial(f"ask_person to {item['who']} was rate-limited ({err[:120]})")

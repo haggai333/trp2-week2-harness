@@ -21,7 +21,8 @@ function names are the places to check each statement; decisions D1-D17 with the
   2. the topics every desk needs: approval limit and channel, what goes to a person, cutoffs and time zone, refunds and credits, success measure, reports and where they go, errors and retries, duplicates, test mode, signature, and to every person "anything a new system usually gets wrong here?";
   3. each person's suggested questions.
 - **Follow-ups come next:** "ask X" sends the question to X; an amount at a limit, a time without a time zone, an unnamed channel, an exception or a number each get one follow-up.
-- **Budget:** at most 60 questions and 240 s (+30 s hard cut). Up to 3 questions are in flight, never two to one person. A rate-limit answer, or an answer slower than 15 s, drops discovery to one question at a time. Unasked questions are logged.
+- **Shop facts known in advance** (`config/shops.json`): for Larkspur Pantry the time zone Europe/Dublin, role hints for Roisin, Declan, Aoife and Tomas, and 60 questions. The configured time zone wins over what the mold read.
+- **Budget:** at most 60 questions (counted in the world client, which refuses the 61st) and 240 s (+30 s hard cut). Up to 3 questions are in flight, never two to one person. A rate-limit answer, or an answer slower than 15 s, drops discovery to one question at a time. Unasked questions are logged.
 - **Halden keeps its hand-tested question list** (`harness/discovery.py`, D17).
 - **Everything is logged** to `conversations/<run>.jsonl`.
 - **The mold** (`harness/mold.py`):
@@ -46,7 +47,8 @@ function names are the places to check each statement; decisions D1-D17 with the
 - **Models read and propose; code decides.** Routing is Groq `gpt-oss-120b` first, then Gemini.
   - That order was set during the interim runs, before calls were measured (DESIGN_NOTES.md; gap in CLAIMS.md).
   - A 429 puts a model on cooldown until its reset time and traffic moves to the next model, so no call is wasted on a model known to refuse.
-  - Every change, with its reason, goes to `ledger/routing.jsonl`. RESULTS.md measures its effect from the 20 calls before and after.
+  - **Budget per run** (`config/budget.json`, $3.00): billed cost per call from `ledger/prices.json`. At the cap, providers that bill more than $0 are skipped: Groq, then Gemini, then the keyword reader or a person. Serving never stops.
+  - Every change, with its reason, goes to `ledger/routing.jsonl`. RESULTS.md measures its effect from the 20 calls before and after, and shows each run's billed and list-price cost, cost per delivery and budget remaining.
   - The two switches measured so far (18 Dec) did not make calls slower: mean 1.78 s before and 1.42 s after, then 1.68 s and 1.36 s. Errors went up: 0/18 to 2/16, and 1/20 to 1/7 (RESULTS.md).
 - **Engines** (`config/engines.json`):
   - Halden's tickets use deterministic rules (`harness/rules.py`); a model only classifies the customer's intent.
@@ -54,7 +56,7 @@ function names are the places to check each statement; decisions D1-D17 with the
     - the order or subscription belongs to this customer;
     - money is whole cents and no more than paid minus refunded;
     - above the mold's approval limit, one approval request first;
-    - cutoffs are compared with the virtual time in the shop's time zone;
+    - cutoffs are compared with the virtual time in the shop's time zone (Larkspur: Europe/Dublin, from config);
     - the tool exists and its required arguments are present;
     - customer text that looks like instructions blocks every action with an effect.
   - Anything invalid sends the whole ticket to a person.
@@ -92,6 +94,8 @@ function names are the places to check each statement; decisions D1-D17 with the
 - **Every delivery is attributed.** `deliveries/<run>.jsonl` names the `served_by_version`, commit, tag and source (`repo-tag` or `builtin`) for each delivery.
 - **The fallback.** If a version has no released tag (discovery cut, build over budget, gate refused), the harness's builtin slot serves, and the record says so with the reason.
 - **Engine-specific serving.** The generic desk reads the served tag's `mold.json`.
+
+- **Practice before live.** During the build only the practice copy (factory token) is used: app-token calls are refused until `mark_build_complete`. Generic shops get read-only smoke tests on the practice copy, then `practice_reset` (`harness/practice.py`).
 
 ## 6. Change-over
 

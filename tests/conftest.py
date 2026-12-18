@@ -12,6 +12,8 @@ def fast_and_offline(monkeypatch, tmp_path):
         monkeypatch.setattr(config, name, d)
     monkeypatch.setattr(config, "RELEASES_MD", tmp_path / "RELEASES.md")
     monkeypatch.setattr(config, "RESULTS_MD", tmp_path / "RESULTS.md")
+    from harness import budget
+    budget.reset()                      # per-run budget counters start empty in every test
     monkeypatch.setenv("HIDDEN_CHECKS_DIR", str(tmp_path / "no-hidden-checks"))   # a test opts in to a checks dir
     from harness import gh
 

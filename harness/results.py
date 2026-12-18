@@ -1,6 +1,7 @@
 """RESULTS.md, generated from the ledger, never typed (PLAN_FINALS step 8).
 
-Inputs: ledger/<product>.jsonl (stages, deliveries), ledger/model_calls.jsonl, ledger/routing.jsonl.
+Inputs: ledger/<product>.jsonl (stages, deliveries), ledger/model_calls.jsonl, ledger/routing.jsonl, and the
+per-run budget cap in config/budget.json.
 Every table names the file it was computed from. scripts/ledger_check.py re-renders this text and fails if
 RESULTS.md differs (a hand-edited figure cannot survive).
 """
@@ -79,6 +80,37 @@ def _prices_section(L: Path) -> list[str]:
     return out + [""]
 
 
+def _budget_section(L: Path) -> list[str]:
+    """Per run: billed and list-price totals, deliveries, cost per delivery, budget remaining (cap - billed)."""
+    from .budget import cap
+    c = cap()
+    runs: dict[str, list[dict]] = {}
+    for pid in product_ids(L):
+        for r in Ledger(pid, L).entries():
+            runs.setdefault(str(r.get("run_id") or "-"), []).append(r)
+    out = ["## Budget per run", "",
+           f"From the product ledgers (`ledger/<product>.jsonl`, every entry of the run: factory stages and "
+           f"deliveries) and the cap in `config/budget.json` (${c:.2f} per run). Cost per delivery = the run's whole "
+           f"cost / its deliveries. Remaining = cap - billed.", ""]
+    if not runs:
+        return out + ["No runs recorded yet.", ""]
+    out += ["| run | entries | deliveries | list price | billed | list price per delivery | billed per delivery | "
+            "cap | remaining |", "|---|---:|---:|---|---|---|---|---|---|"]
+    for run, rows in sorted(runs.items()):
+        lp = [r.get("list_price_usd") for r in rows]
+        bd = [r.get("billed_usd") for r in rows]
+        n_unknown = sum(x is None for x in lp)
+        lp_known = sum(x for x in lp if x is not None)
+        billed = None if any(x is None for x in bd) else sum(bd)
+        nd = sum(r["stage"] == "deliver" for r in rows)
+        lp_txt = f"${lp_known:.6f}" + (f" + {n_unknown} unknown" if n_unknown else "")
+        per_lp = "-" if not nd else (f"${lp_known / nd:.6f}" + (" + unknown" if n_unknown else ""))
+        per_b = "-" if not nd else _usd(None if billed is None else billed / nd)
+        rem = _usd(None if billed is None else c - billed)
+        out.append(f"| {run} | {len(rows)} | {nd} | {lp_txt} | {_usd(billed)} | {per_lp} | {per_b} | ${c:.2f} | {rem} |")
+    return out + [""]
+
+
 def render() -> str:
     L = config.LEDGER
     out = ["# RESULTS", "",
@@ -112,6 +144,7 @@ def render() -> str:
                            f"{sum(r['tokens_out'] for r in d)} | {_sum_known([r.get('list_price_usd') for r in d])} | "
                            f"{_sum_known([r.get('billed_usd') for r in d])} |")
             out += [""]
+    out += _budget_section(L)
     calls = _rows(L / "model_calls.jsonl")
     changes = _rows(L / "routing.jsonl")
     out += ["## Routing changes and their measured effect", "",

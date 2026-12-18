@@ -72,7 +72,7 @@ def note_429(name: str, r: httpx.Response) -> None:
     try:
         from .routing import record_change
         nxt = "gemini" if name == "groq" else ("groq" if not cooling("groq") else "next gemini model / keywords")
-        record_change(name, nxt, f"429 from {name}: on cooldown until {time.strftime('%H:%M:%S', time.gmtime(cooldown_until.get(name, 0)))} UTC",
+        record_change(name, nxt, f"429/quota from {name}: on cooldown until {time.strftime('%H:%M:%S', time.gmtime(cooldown_until.get(name, 0)))} UTC",
                       provider=name)
     except Exception:  # noqa: BLE001  (records must never break a call)
         pass
@@ -87,6 +87,14 @@ def _note_429(name: str, r: httpx.Response) -> None:
     log.warning("%s rate limited (429); skipping it for %.0f s", name, wait)
 
 
+def is_quota(r) -> bool:
+    """A quota / billing refusal that is not a 429 (e.g. 403 RESOURCE_EXHAUSTED or 'quota exceeded'): treated like a 429."""
+    try:
+        return r.status_code in (402, 403) and bool(re.search(r"quota|resource_exhausted|billing|exceeded", r.text, re.I))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def cooling(name: str) -> bool:
     return cooldown_until.get(name, 0) > time.time()
 
@@ -94,7 +102,7 @@ def cooling(name: str) -> bool:
 async def _post(name: str, url: str, headers: dict, body: dict) -> httpx.Response:
     async with httpx.AsyncClient(timeout=MODEL_TIMEOUT) as c:
         r = await asyncio.wait_for(c.post(url, headers=headers, json=body), MODEL_TIMEOUT)
-    if r.status_code == 429:
+    if r.status_code == 429 or is_quota(r):
         note_429(name, r)
     r.raise_for_status()
     return r
@@ -208,9 +216,9 @@ def _order():
         back_if_cooled("groq", cooling("groq"), "groq", "gemini")
     except Exception:  # noqa: BLE001
         pass
-    if cooling("groq"):
-        return [gem]                     # Groq skipped until its reset time
-    return [groq, gem]
+    from . import budget
+    order = [gem] if cooling("groq") else [groq, gem]     # Groq skipped until its reset time
+    return [o for o in order if budget.allowed(o[0])]       # per-run budget cap; none left -> keyword reader
 
 
 async def _models(text: str) -> tuple[dict, str] | None:

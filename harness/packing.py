@@ -76,7 +76,19 @@ def to_schema(report: dict, schema: dict) -> tuple[dict, list[str]]:
     return args, missing
 
 
-async def packing_report(w, store, payload: dict, *, product_id: str, run_id: str, virtual_now: str | None) -> dict:
+def due_at(week: str, tz_name: str | None):
+    """When the week's packing report is due: Monday 09:00 shop time of that ISO week (Larkspur preview:
+    "schedule.packing_report due Monday 09:00 shop time"); None without a configured shop time zone."""
+    if not tz_name or not WEEK.match(week):
+        return None
+    from zoneinfo import ZoneInfo
+    y, w = int(week[:4]), int(week[6:])
+    d = datetime.fromisocalendar(y, w, 1)
+    return d.replace(hour=9, tzinfo=ZoneInfo(tz_name))
+
+
+async def packing_report(w, store, payload: dict, *, product_id: str, run_id: str, virtual_now: str | None,
+                         shop: str = "") -> dict:
     week = str(payload.get("week") or "")
     if not WEEK.match(week):
         log.error("PACKING REPORT: no valid week in %s; nothing filed", payload)
@@ -91,7 +103,10 @@ async def packing_report(w, store, payload: dict, *, product_id: str, run_id: st
     tool, schema = w.schema("app", "kitchen_report")
     if not tool:
         return {"status": "handled", "job": "packing_report", "summary": "the world has no packing report tool"}
-    cut = parse_cutoffs(await _try(w, "kitchen_cutoffs", {"week": week}) or {}, None).get(week)
+    from zoneinfo import ZoneInfo
+    from .shops import timezone_name
+    tzn = timezone_name(shop)
+    cut = parse_cutoffs(await _try(w, "kitchen_cutoffs", {"week": week}) or {}, ZoneInfo(tzn) if tzn else None).get(week)
     now = parse_aware(virtual_now) or datetime.now(timezone.utc)
     found = _orders(await _try(w, "orders_search", {"week": week}) or {})
     full = []
@@ -112,7 +127,10 @@ async def packing_report(w, store, payload: dict, *, product_id: str, run_id: st
     res = await w.call("kitchen_report", {**args, "idempotency_key": k})
     if store is not None:
         store.money_record(k, "done", res)
+    due = due_at(week, tzn)
     jsonl(config.LOGS / "packing_reports.jsonl", {"t": now.isoformat(), "product_id": product_id, "week": week,
+                                                  "due": due.isoformat() if due else None,
+                                                  "on_time": bool(due and now <= due) if due else None,
                                                   "cutoff": cut.isoformat() if cut else None,
                                                   "before_cutoff": bool(cut and now < cut), "report": report,
                                                   "result": res})

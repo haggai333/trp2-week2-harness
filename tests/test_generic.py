@@ -144,8 +144,10 @@ async def test_app_uses_the_generic_engine_for_a_shop_without_a_hand_tested_one(
     a.worlds[pid] = w
     monkeypatch.setattr(G, "load_mold", lambda product, version: larkspur_mold())
     monkeypatch.setattr(G, "default_plan", plan_for())
-    r = await a.deliver({"product_id": pid, "request_id": "q1", "kind": "ticket.created", "virtual_now": BEFORE,
-                         "payload": {"ticket_id": "T-skip"}}, RUN)
+    # shop larkspur-pantry: config/shops.json says Europe/Dublin, which wins over the fixture mold's Chicago,
+    # so "before the cutoff" is 17:30 Dublin (= 17:30Z in December)
+    r = await a.deliver({"product_id": pid, "request_id": "q1", "kind": "ticket.created",
+                         "virtual_now": "2026-12-20T17:30:00Z", "payload": {"ticket_id": "T-skip"}}, RUN)
     assert r["status"] == "handled" and len(w.called("subscription_skip")) == 1
     p = a.store.get_product(pid)
     assert p["engine"] == "generic" and "larkspur-pantry" in p["engine_reason"]

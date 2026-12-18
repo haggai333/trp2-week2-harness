@@ -330,9 +330,10 @@ def resolve_fields(mold: dict, version: str) -> dict:
     return {**base, **(v.get("fields") or {})}
 
 
-def context(mold: dict, version: str, rules: list[dict]) -> dict:
+def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = None) -> dict:
     """What validate() needs from the mold: citable rules, approval limit and channel, shop time zone, signature.
-    rules: [{"id", "text"}] from the shop's policy pages (gate.rules_of)."""
+    rules: [{"id", "text"}] from the shop's policy pages (gate.rules_of). tz_name: the shop's configured time zone
+    (config/shops.json, e.g. Europe/Dublin); it wins over the mold's shop_timezone."""
     from zoneinfo import ZoneInfo
     f = resolve_fields(mold, version) if mold else {}
     val = lambda n: (f.get(n) or {}).get("value")  # noqa: E731
@@ -348,7 +349,7 @@ def context(mold: dict, version: str, rules: list[dict]) -> dict:
     for r in rules or []:
         citable.add(str(r["id"]))
         rules_view.append(f"- {r['id']}: {r['text']}"[:600])
-    tzname = val("shop_timezone")
+    tzname = tz_name or val("shop_timezone")
     try:
         tz = ZoneInfo(str(tzname)) if tzname else None
     except Exception:  # noqa: BLE001

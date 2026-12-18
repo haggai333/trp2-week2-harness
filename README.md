@@ -18,7 +18,7 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 |---|---|
 | Harness (this repo) | local git repo; link added at submission |
 | Halden Trail product, built by the harness as the bot | https://github.com/haggai-factory-bot/halden-01a27ed8 ([RELEASES.md](RELEASES.md)) |
-| Friday product (Larkspur Pantry) | not built yet: Larkspur not assigned when this was written |
+| Friday product (Larkspur Pantry) | not built yet: assigned 18 Dec, 5 runs left; built by the harness during the marked run |
 | Hidden checks (examiner side) | `~/factory-hidden-checks`, its own git repo outside every builder's reach; made readable to graders at submission ([CLAIMS.md](CLAIMS.md)) |
 
 ## How to start
@@ -68,7 +68,7 @@ There is one harness: this repo. It serves Sim Hours through the relay (`harness
 |---|---|---|
 | `harness/` | the harness: front door, discovery, mold, stages, gate, examiner, deploy, desks | us |
 | `scripts/`, `tests/` | offline tools; tests, including fake Halden and Larkspur worlds | us |
-| `config/` | engine choice, examiner models and gate rule | us |
+| `config/` | engine choice, examiner models and gate rule, shop facts (time zone, people, question cap), model budget | us |
 | `conversations/<run>.jsonl` | every question, answer and policy page read during discovery | the harness |
 | `molds/<product>/mold.yaml` | the shop's rules: value, source line, exact quote, reason; DEFAULTs marked | the harness (a model proposes, code checks each quote) |
 | `ledger/` | one entry per factory step, model calls, routing changes, gate records, planted bugs | the harness |

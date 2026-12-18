@@ -1,0 +1,22 @@
+{
+ "note": "Facts about a scenario known BEFORE discovery (from the Sim Hours scenario preview), by the brief's scenario id (harness/shops.py). timezone: the shop's IANA time zone; every cutoff and schedule check for that shop uses it (config wins over what the mold read; a disagreement is recorded in the mold). people: role hints by first name, added to each persona's role when discovery routes questions. max_questions: hard cap on ask_person per order (harness/world.py refuses the next one). Scenarios not listed use 'default'.",
+ "default": {"timezone": null, "max_questions": 60, "people": {}},
+ "by_scenario": {
+  "larkspur-pantry": {
+   "source": "Sim Hours scenario preview, read by Haggai 18 Dec 2026",
+   "timezone": "Europe/Dublin",
+   "max_questions": 60,
+   "people": {
+    "roisin": "customer care: helpdesk, saved replies, customer support",
+    "declan": "kitchen ops: packing, cutoffs, meal swaps, allergens",
+    "aoife": "accounts, finance: approves large refunds, approval, office invoices",
+    "tomas": "office accounts, invoices"
+   },
+   "phases": {
+    "1": "order and build: practice copy of the services + practice_reset; smoke tests on the practice copy only, practice_reset after; the live copy is not touched before mark_build_complete",
+    "2": "ticket.created events (ticket_id, order_id); schedule.packing_report due Monday 09:00 shop time; signed webhooks; one mid-shift change order -> ship -> report_change_live"
+   },
+   "packing_report_due": "Monday 09:00 shop time"
+  }
+ }
+}
