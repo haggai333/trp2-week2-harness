@@ -21,6 +21,7 @@ from .ledger import Ledger, usage_tokens
 from .product_repo import ProductRepo
 
 ENGINE_FILES = ("policy.py", "rules.py")       # copied from the harness: pure decision code, no I/O
+GENERIC_FILES = ("plan.py",)                   # + the generic engine's plan validator, for products on it
 
 
 def _vkey(v: str):
@@ -183,15 +184,17 @@ def _readme(mold: dict, repo: ProductRepo, released: list[str]) -> str:
             "(published to GitHub issues with the same numbers).\n")
 
 
-def implement(repo: ProductRepo, mold: dict, version: str, issues: dict, run_id: str, first: bool) -> list[tuple[int, str]]:
+def implement(repo: ProductRepo, mold: dict, version: str, issues: dict, run_id: str, first: bool,
+              engine: str = "halden") -> list[tuple[int, str]]:
     """Commits (issue, sha), one per issue that needed files."""
     commits = []
     repo.write("mold.yaml", (config.MOLDS / mold["product_id"] / "mold.yaml").read_text()
                if (config.MOLDS / mold["product_id"] / "mold.yaml").exists() else M.to_yaml(mold) + "\n")
     repo.write("mold.json", json.dumps(mold, indent=1, ensure_ascii=False) + "\n")
     commits.append((issues["mold"], repo.commit(f"mold v{version} from the logged conversation", issues["mold"], run_id)))
-    if first:
-        for f in ENGINE_FILES:
+    files = ENGINE_FILES + (GENERIC_FILES if engine == "generic" else ())
+    if first or (engine == "generic" and not (repo.dir / "engine" / "plan.py").exists()):
+        for f in files:
             repo.write(f"engine/{f}", f"# Copied by the factory from harness/{f} at harness commit {_harness_sha()}.\n"
                        + (config.ROOT / "harness" / f).read_text())
         repo.write("engine/__init__.py", "")
@@ -199,6 +202,9 @@ def implement(repo: ProductRepo, mold: dict, version: str, issues: dict, run_id:
         repo.write("tests/test_product.py", TEST_PY)
         repo.write(".gitignore", "__pycache__/\n.pytest_cache/\n")
     repo.write(f"policy/{version}.json", _policy_json(mold, version))
+    if engine == "generic":                  # the rules the generic engine lets a plan cite (from the policy pages)
+        from .gate import rules_of
+        repo.write(f"rules/{version}.json", json.dumps(rules_of(mold, version), indent=1, ensure_ascii=False) + "\n")
     released = sorted({p.stem for p in (repo.dir / "policy").glob("*.json")}, key=_vkey)
     repo.write("README.md", _readme(mold, repo, released))
     rule_refs = ", ".join(f"#{n}" for n in issues["rules"].values())
@@ -233,13 +239,19 @@ def evaluate(repo: ProductRepo) -> dict:
 
 # ---------------------------------------------------------------------------------------------------- loop
 async def build_version(*, product_id: str, run_id: str, version: str, mold: dict, change: dict | None = None,
-                        repo: ProductRepo | None = None, ledger: Ledger | None = None, gate=None) -> dict:
+                        repo: ProductRepo | None = None, ledger: Ledger | None = None, gate=None, examine=None,
+                        engine: str = "halden") -> dict:
     """One version through the stages. gate(repo, mold, version, sha, ledger) -> {"release": bool, ...} (step 6).
     Returns {"version", "released", "commit", "issues", "evaluate", "gate"}."""
     repo = (repo or ProductRepo(product_id)).ensure(shop=str(mold.get("shop") or ""))
     led = ledger or Ledger(product_id)
     cid = change.get("order_id") if change else None
     common = {"run_id": run_id, "version": version, "change": cid, "repo": str(repo.dir)}
+
+    examined = None
+    if examine is not None:
+        # the examiner writes this version's hidden checks BEFORE anything is built; the loop sees counts only
+        examined = await examine(mold, version, product_id, ledger=led)
 
     t0 = time.time()
     issues = analyse(repo, mold, version, change)
@@ -260,7 +272,7 @@ async def build_version(*, product_id: str, run_id: str, version: str, mold: dic
 
     commits = []
     t0 = time.time()
-    made = implement(repo, mold, version, issues, run_id, first)
+    made = implement(repo, mold, version, issues, run_id, first, engine)
     each = (time.time() - t0) / max(len(made), 1)
     for issue, sha in made:
         led.add(stage="implement", issue=issue, commit=sha, time_s=each, note="commit", **common)
@@ -270,11 +282,12 @@ async def build_version(*, product_id: str, run_id: str, version: str, mold: dic
     ev = evaluate(repo)
     led.add(stage="evaluate", issue=issues["main"], commit=head, time_s=ev["time_s"],
             note=f"product tests: {ev['summary']}", **common)
-    result = {"version": version, "released": False, "commit": head, "issues": issues, "evaluate": ev, "gate": None}
+    result = {"version": version, "released": False, "commit": head, "issues": issues, "evaluate": ev, "gate": None,
+              "engine": engine, "examined": examined}
     if not ev["ok"]:
         return result
     if gate is not None:
-        g = await gate(repo, mold, version, head, led, change=cid)
+        g = await gate(repo, mold, version, head, led, change=cid, **({"engine": engine} if engine != "halden" else {}))
         result["gate"] = g
         if not g.get("release"):
             return result

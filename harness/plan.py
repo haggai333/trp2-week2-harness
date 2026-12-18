@@ -322,11 +322,54 @@ def parse_cutoffs(res, tz) -> dict:
     return out
 
 
+def resolve_fields(mold: dict, version: str) -> dict:
+    """All fields of a version, following 'inherits' (the same as harness.mold.fields_of; kept here so a product's
+    engine copy needs nothing from the harness)."""
+    v = (mold.get("versions") or {}).get(version) or {}
+    base = resolve_fields(mold, v["inherits"]) if v.get("inherits") else {}
+    return {**base, **(v.get("fields") or {})}
+
+
+def context(mold: dict, version: str, rules: list[dict]) -> dict:
+    """What validate() needs from the mold: citable rules, approval limit and channel, shop time zone, signature.
+    rules: [{"id", "text"}] from the shop's policy pages (gate.rules_of)."""
+    from zoneinfo import ZoneInfo
+    f = resolve_fields(mold, version) if mold else {}
+    val = lambda n: (f.get(n) or {}).get("value")  # noqa: E731
+    rules_view, citable = [], set()
+    for n, x in sorted(f.items()):
+        if x.get("source") == "DEFAULT" and x.get("value") in (None, [], ""):
+            continue
+        citable.add(n)
+        if x.get("rule"):
+            citable.add(str(x["rule"]))
+        src = "default: " + str(x.get("reason") or "") if x.get("source") == "DEFAULT" else f"\"{x.get('quote', '')}\""
+        rules_view.append(f"- {n} = {json.dumps(x.get('value'))} [{x.get('rule') or '-'}] {src}"[:400])
+    for r in rules or []:
+        citable.add(str(r["id"]))
+        rules_view.append(f"- {r['id']}: {r['text']}"[:600])
+    tzname = val("shop_timezone")
+    try:
+        tz = ZoneInfo(str(tzname)) if tzname else None
+    except Exception:  # noqa: BLE001
+        tz = None
+    limit = val("approval_limit_cents")
+    return {"rules_view": rules_view, "rules": citable, "tz": tz,
+            "approval_limit_cents": int(limit) if isinstance(limit, int) and not isinstance(limit, bool) else 0,
+            "approval_channel": (str(val("approval_channel")).lstrip("#") if val("approval_channel") else None),
+            "signature": val("reply_signature")}
+
+
+def effect_key(run_id: str, ticket_id: str, act: Act) -> str:
+    """Idempotency key of one effect: the same on every resend of the same ticket, different per target/action."""
+    return f"{run_id}:{ticket_id}:{act.target or act.order_id or act.subscription_id}:{act.type}"
+
+
 def week_of(d) -> str | None:
     from .rules import parse_date
     dd = parse_date(d)
     return iso_week(dd) if dd else None
 
 
-__all__ = ["ALLOWED", "Act", "Checked", "validate", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
+__all__ = ["ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
            "MONEY", "SUBSCRIPTION", "EFFECTS", "timedelta", "datetime"]

@@ -11,6 +11,7 @@
  ],
  "examiner_rule": "the examiner tries, in order, every model in examiner_models that did NOT build this product's mold (any version); if none is distinct or all fail, the model review is skipped and the record says so",
  "examiner_task": "for each mold field the code reads, judge whether the quoted source sentence states that value; a 'contradicts' verdict on a money/number field blocks the release",
- "gate_rule": "release only if every matched hidden check passes (money checks run twice: same decision, same amounts, same idempotency keys) and the examiner finds no contradiction; rules without a check are recorded as coverage gaps",
- "timeout_s": 120
+ "gate_rule": "release only if every rule of the version (gate.mold_rules: policy-page rules + rule ids the mold's fields cite) has at least one hidden check that RAN, every check passed (money checks run twice: same outcome, same amounts, same idempotency keys) and the examiner finds no confirmed contradiction; 0 checks for a mold with rules = refused; a mold with no rules is released but recorded UNVERIFIED: no rules",
+ "timeout_s": 120,
+ "examiner_writes_checks": "generic-engine products: before the build, the first examiner model that did not build the mold writes declarative cases (setup, plan, expected outcome act/approval/person) for every rule; code checks their shape; a second, different examiner model reviews each against the rule text and drops those it disagrees with; uncovered rules are asked for once more; written to <checks_dir>/<product_id>/v<version>.json and committed there (harness/examiner.py). Halden-engine products keep the hand-written checks in checks/*.py"
 }

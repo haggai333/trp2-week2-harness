@@ -23,10 +23,10 @@ def product_ids(root=None) -> list[str]:
     """Product ledgers in ledger/ (everything that is not one of the other records)."""
     from . import config
     return sorted(p.stem for p in (root or config.LEDGER).glob("*.jsonl")
-                  if p.stem not in NOT_PRODUCT_LEDGERS and not p.stem.startswith("gate_"))
+                  if p.stem not in NOT_PRODUCT_LEDGERS and not p.stem.startswith(("gate_", "planted_bugs")))
 
 
-STAGES = ("analyse", "plan", "implement", "evaluate", "gate", "release", "deliver")
+STAGES = ("examine", "analyse", "plan", "implement", "evaluate", "gate", "release", "deliver")
 NUMS = ("tokens_in", "tokens_out", "list_price_usd", "billed_usd", "time_s")
 
 
