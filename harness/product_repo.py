@@ -26,14 +26,27 @@ class RepoError(RuntimeError):
     pass
 
 
+_BOT_ID: dict = {}
+
+
 def bot_identity() -> tuple[str, str]:
-    """(name, email) of the bot if GH_BOT_USER/GH_BOT_TOKEN are configured, else the local placeholder."""
+    """(name, email) of the bot if GH_BOT_USER/GH_BOT_TOKEN are configured, else the local placeholder. The email is
+    GitHub's id-prefixed noreply address (<id>+<login>@users.noreply.github.com, read once from /user), the form
+    GitHub links to the bot account; offline it falls back to <login>@users.noreply.github.com."""
     try:
         from .gh import bot_credentials
-        _token, user = bot_credentials()
+        token, user = bot_credentials()
     except Exception:  # noqa: BLE001
         return LOCAL_NAME, LOCAL_EMAIL
-    return user, f"{user}@users.noreply.github.com"     # the id-prefixed form is set by publish() after /user
+    if user not in _BOT_ID:
+        try:
+            from .gh import GitHub
+            g = GitHub(token, user)
+            g.verify_identity()
+            _BOT_ID[user] = (g.login, g.noreply_email)
+        except Exception:  # noqa: BLE001
+            return user, f"{user}@users.noreply.github.com"
+    return _BOT_ID[user]
 
 
 def guard(product_id: str, now: datetime | None = None, shop: str = "") -> None:

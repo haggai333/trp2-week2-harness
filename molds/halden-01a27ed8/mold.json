@@ -9,7 +9,7 @@
   "order": "docs/order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json",
   "change_order": "docs/change_order_01a27ed8-f4c2-753f-b3d9-7fac4b73a445.json"
  },
- "built_at": "2026-12-17T13:00:06Z",
+ "built_at": "2026-12-18T07:22:32Z",
  "versions": {
   "1.0.0": {
    "fields": {
@@ -111,6 +111,12 @@
      "source": "conversation:conversations/01a27ed8-f4c2-753f-b3d9-7fac4b73a445.jsonl#L14",
      "quote": "sign \"Halden Trail Support\"",
      "reason": "ivy (asked about style) said it. signature for replies"
+    },
+    "shop_timezone": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no time zone stated: deadlines with an explicit offset are used as given; others are taken as UTC"
     },
     "summary_channel": {
      "rule": "",

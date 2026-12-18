@@ -70,6 +70,32 @@ class GitHub:
     def create_issue(self, repo: str, title: str, body: str = "") -> dict:
         return self._req("POST", f"/repos/{self.login}/{repo}/issues", json={"title": title, "body": body})
 
+    def list_issues(self, repo: str) -> list[dict]:
+        """All issues (not pull requests), oldest first."""
+        out, page = [], 1
+        while True:
+            got = self.http.get(f"/repos/{self.login}/{repo}/issues",
+                                params={"state": "all", "per_page": 100, "page": page, "direction": "asc",
+                                        "sort": "created"})
+            if got.status_code != 200:
+                raise GHError(f"GET issues -> {got.status_code}")
+            items = [i for i in got.json() if "pull_request" not in i]
+            out += items
+            if len(got.json()) < 100:
+                return sorted(out, key=lambda i: i["number"])
+            page += 1
+
+    def close_issue(self, repo: str, number: int, note: str) -> None:
+        if note:
+            self._req("POST", f"/repos/{self.login}/{repo}/issues/{number}/comments", json={"body": note})
+        self._req("PATCH", f"/repos/{self.login}/{repo}/issues/{number}", json={"state": "closed"})
+
+    def repo_exists(self, repo: str) -> bool:
+        r = self.http.get(f"/repos/{self.login}/{repo}")
+        if r.status_code not in (200, 404):
+            raise GHError(f"GET repo -> {r.status_code}")
+        return r.status_code == 200
+
     def get_issue(self, repo: str, number: int) -> dict:
         return self._req("GET", f"/repos/{self.login}/{repo}/issues/{number}")
 

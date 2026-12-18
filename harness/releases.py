@@ -16,7 +16,7 @@ HEADER = ("# RELEASES\n\nProduct-repo releases only, one line per release, writt
           "(interim releases without a product repo: INTERIM_RUNS.md).\n\n")
 
 
-def publish_and_record(product_id: str, remote: Remote) -> list[str]:
+def publish_and_record(product_id: str, remote: Remote, note: str = "") -> list[str]:
     """Push the product repo; for a public remote, add a RELEASES.md line for every release entry not yet listed.
     Returns the lines written."""
     repo = ProductRepo(product_id)
@@ -32,7 +32,7 @@ def publish_and_record(product_id: str, remote: Remote) -> list[str]:
             continue
         lines.append(f"- {datetime.now(timezone.utc).isoformat(timespec='seconds')} run={e['run_id']} "
                      f"product={product_id} version={e['version']} repo={res['public_url']} commit={e['commit']} "
-                     f"issue=#{e['issue']}\n")
+                     f"issue=#{e['issue']}" + (f' note="{note}"' if note else "") + "\n")
     if lines:
         md.write_text(text + "".join(lines))
     return lines

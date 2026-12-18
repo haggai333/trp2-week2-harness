@@ -78,16 +78,16 @@ Total: 21 entries, 7653 tokens in, 2231 tokens out, 17.277 s, list price $0.0025
 
 ## halden-01a27ed8
 
-Total: 18 entries, 8224 tokens in, 9828 tokens out, 36.672 s, list price $0.008619 + 1 unknown, billed $0.000000 (from `ledger/halden-01a27ed8.jsonl`).
+Total: 18 entries, 8224 tokens in, 9753 tokens out, 36.769 s, list price $0.008592 + 1 unknown, billed $0.000000 (from `ledger/halden-01a27ed8.jsonl`).
 
 **Per stage** (from `ledger/halden-01a27ed8.jsonl`)
 
 | | entries | tokens in | tokens out | time s | list price | billed |
 |---|---:|---:|---:|---:|---|---|
 | analyse | 6 | 7267 | 7905 | 30.385 | $0.007764 + 1 unknown | $0.000000 |
-| evaluate | 2 | 0 | 0 | 1.073 | $0.000000 | $0.000000 |
-| gate | 2 | 957 | 1923 | 5.134 | $0.000855 | $0.000000 |
-| implement | 4 | 0 | 0 | 0.080 | $0.000000 | $0.000000 |
+| evaluate | 2 | 0 | 0 | 0.911 | $0.000000 | $0.000000 |
+| gate | 2 | 957 | 1848 | 5.385 | $0.000828 | $0.000000 |
+| implement | 4 | 0 | 0 | 0.088 | $0.000000 | $0.000000 |
 | plan | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
 | release | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
 
@@ -95,15 +95,15 @@ Total: 18 entries, 8224 tokens in, 9828 tokens out, 36.672 s, list price $0.0086
 
 | | entries | tokens in | tokens out | time s | list price | billed |
 |---|---:|---:|---:|---:|---|---|
-| 1.0.0 | 9 | 5005 | 7224 | 22.009 | $0.005033 + 1 unknown | $0.000000 |
-| 1.1.0 | 9 | 3219 | 2604 | 14.663 | $0.003586 | $0.000000 |
+| 1.0.0 | 9 | 5005 | 7190 | 21.632 | $0.005021 + 1 unknown | $0.000000 |
+| 1.1.0 | 9 | 3219 | 2563 | 15.137 | $0.003571 | $0.000000 |
 
 **Per change order ('-' = no change order)** (from `ledger/halden-01a27ed8.jsonl`)
 
 | | entries | tokens in | tokens out | time s | list price | billed |
 |---|---:|---:|---:|---:|---|---|
-| - | 9 | 5005 | 7224 | 22.009 | $0.005033 + 1 unknown | $0.000000 |
-| halden-change-1 | 9 | 3219 | 2604 | 14.663 | $0.003586 | $0.000000 |
+| - | 9 | 5005 | 7190 | 21.632 | $0.005021 + 1 unknown | $0.000000 |
+| halden-change-1 | 9 | 3219 | 2563 | 15.137 | $0.003571 | $0.000000 |
 
 **Per delivery** (from `ledger/halden-01a27ed8.jsonl`, stage `deliver`)
 
@@ -115,14 +115,14 @@ From `ledger/routing.jsonl` (changes) and `ledger/model_calls.jsonl` (every mode
 
 | when (UTC epoch) | from | to | reason | before | after |
 |---|---|---|---|---|---|
-| 1797575130.225 | groq | gemini | 429 from groq: on cooldown until 07:51:54 UTC | 18 calls, errors 0/18, mean 1.78 s, list price $0.000582/call, billed $0.000000/call (groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 12) | 14 calls, errors 2/14, mean 1.26 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 5, groq/openai/gpt-oss-120b 7, groq/openai/gpt-oss-20b 2) |
-| 1797577108.298 | groq | gemini | 429 from groq: on cooldown until 09:08:04 UTC | 20 calls, errors 1/20, mean 1.68 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 2, groq/openai/gpt-oss-120b 12, groq/openai/gpt-oss-20b 6) | 5 calls, errors 1/5, mean 0.87 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 1, groq/openai/gpt-oss-20b 1) |
+| 1797575130.225 | groq | gemini | 429 from groq: on cooldown until 07:51:54 UTC | 18 calls, errors 0/18, mean 1.78 s, list price $0.000582/call, billed $0.000000/call (groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 12) | 16 calls, errors 2/16, mean 1.42 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 5, groq/openai/gpt-oss-120b 7, groq/openai/gpt-oss-20b 4) |
+| 1797577108.298 | groq | gemini | 429 from groq: on cooldown until 09:08:04 UTC | 20 calls, errors 1/20, mean 1.68 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 2, groq/openai/gpt-oss-120b 12, groq/openai/gpt-oss-20b 6) | 7 calls, errors 1/7, mean 1.36 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 1, groq/openai/gpt-oss-20b 3) |
 
 ## Model calls by purpose
 
 From `ledger/model_calls.jsonl`.
 
-- examiner: 14 calls, errors 0/14, mean 1.59 s, list price $0.000397/call, billed $0.000000/call (groq/openai/gpt-oss-20b 14)
+- examiner: 16 calls, errors 0/16, mean 1.71 s, list price $0.000399/call, billed $0.000000/call (groq/openai/gpt-oss-20b 16)
 - intent: 2 calls, errors 0/2, mean 1.44 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 1, groq/openai/gpt-oss-120b 1)
 - mold: 14 calls, errors 2/14, mean 1.58 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 11)
 - plan: 2 calls, errors 0/2, mean 1.21 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 1, groq/openai/gpt-oss-120b 1)
