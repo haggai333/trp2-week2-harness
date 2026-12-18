@@ -12,8 +12,8 @@ from mcp.server.mcpserver import MCPServer
 
 
 class FakeMCPWorld:
-    def __init__(self, ask_hangs: bool = True):
-        self.ask_hangs = ask_hangs
+    def __init__(self, ask_hangs: bool = True, scenario: str = "halden-trail"):
+        self.ask_hangs, self.scenario = ask_hangs, scenario
         self.calls: list[tuple[str, dict]] = []
         self.built = threading.Event()
         srv = MCPServer("fake-world")
@@ -21,7 +21,7 @@ class FakeMCPWorld:
         @srv.tool()
         async def view() -> dict:
             self.calls.append(("view", {}))
-            return {"personas": [{"id": "ivy"}, {"id": "tomas"}]}
+            return {"scenario": {"id": self.scenario}, "personas": [{"id": "ivy"}, {"id": "tomas"}]}
 
         @srv.tool()
         async def policy_list() -> dict:

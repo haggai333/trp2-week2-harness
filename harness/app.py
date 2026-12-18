@@ -199,12 +199,21 @@ class App:
             brief = await w.call("view", {}, kind="factory")
             dump_schemas(config.DOCS / f"brief_{run_id}.json", brief)
             people = self._people(brief)            # brief.personas[].id: rosa, tomas, ivy, sam
-            from .discovery import run_discovery
+            p0 = self.store.get_product(pid) or {"product_id": pid}
+            p0["shop"] = str(find_key(brief, "scenario") and (find_key(brief, "scenario") or {}).get("id") or "")
+            self.store.put_product(pid, p0)
+            if self.engine_for(p0) == "halden":
+                # Halden: the hand-tested question list (runs 2-3, scored 100) and its parameter overrides
+                from .discovery import run_discovery
+                disc_coro = run_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {}, people,
+                                          POLICY_V1, deadline_s=DISCOVERY_DEADLINE_S)
+            else:
+                # any other shop: questions planned from the brief, roles, suggested questions and policy sections
+                from .discovery_generic import run_generic_discovery
+                disc_coro = run_generic_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {},
+                                                  deadline_s=DISCOVERY_DEADLINE_S)
             # soft deadline inside discovery (keeps the answers so far); hard cut here as a backstop
-            disc = await asyncio.wait_for(
-                run_discovery(w, run_id, order_id, brief if isinstance(brief, dict) else {}, people, POLICY_V1,
-                              deadline_s=DISCOVERY_DEADLINE_S),
-                DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)
+            disc = await asyncio.wait_for(disc_coro, DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)
         except asyncio.TimeoutError:
             log.error("DISCOVERY CUT (hard): no result after %.0f s; building with the written policy, no overrides",
                       DISCOVERY_DEADLINE_S + DISCOVERY_GRACE_S)

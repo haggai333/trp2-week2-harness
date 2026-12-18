@@ -478,6 +478,14 @@ async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Pa
              [i for i in src.by_id if src.by_id[i]["kind"] == "person"] + [i for i in src.by_id if i == "B1"]
     table = sentence_table(src, v1_ids)
     v1, not_rules, unanswered = await extract(src, ask_model, system, table, "1.0.0", extracted_by, rejected, open_q)
+    # discovery says which code fields each question was asked for: a field asked for and not stated gets a DEFAULT
+    # whose reason names those lines (first, so it wins over the model's own unanswered list)
+    asked_for: dict[str, list[str]] = {}
+    for r in src.rows:
+        if r.get("persona_id") not in NOT_PEOPLE and isinstance(r.get("fields"), list):
+            for f in r["fields"]:
+                asked_for.setdefault(str(f), []).append(f"L{r['_line']}")
+    unanswered = [{"name": n, "asked_lines": ls} for n, ls in asked_for.items()] + unanswered
     await _fill_code(src, ask_model, system, table, v1, CODE_NAMES, rejected, extracted_by, "1.0.0")
     _resolve_defaults(v1, unanswered, open_q)
     v1 = {k: v1[k] for k in CODE_NAMES} | {k: v for k, v in sorted(v1.items()) if k not in CODE_NAMES}

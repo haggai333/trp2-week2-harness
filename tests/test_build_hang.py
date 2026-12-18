@@ -68,12 +68,13 @@ async def test_three_ask_person_timeouts_and_retire_still_reach_mark_build_compl
             await w.close()
 
 
-async def test_discovery_deadline_cuts_discovery_and_logs_fallback(fast, monkeypatch, caplog):
+@pytest.mark.parametrize("scenario", ["halden-trail", "unknown-shop"])     # Halden questions / generic discovery
+async def test_discovery_deadline_cuts_discovery_and_logs_fallback(fast, monkeypatch, caplog, scenario):
     """Discovery that runs past its overall deadline is cut; the build still releases, with a logged fallback."""
     monkeypatch.setattr(world, "CALL_TIMEOUT", 5.0)               # the hung ask would hold discovery 5 s per question
     monkeypatch.setattr(app_mod, "DISCOVERY_DEADLINE_S", 1.0)
     caplog.set_level(logging.INFO)
-    with FakeMCPWorld(ask_hangs=True) as fw:
+    with FakeMCPWorld(ask_hangs=True, scenario=scenario) as fw:
         app = await _build(fw)
         st = await _wait_live(app, 90)
         assert "mark_build_complete" in fw.names()

@@ -116,6 +116,12 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Change: `_change` builds (`_change_factory`: mold 1.1.0 -> stages -> gate) bounded by `CHANGE_BUILD_S`; ticket deliveries wait on a per-product event until the switch (bounded by `CHANGE_WAIT_S`). Slow build -> builtin slot now, `_late_slot` switches to the tag when it releases. Mold 1.1.0 with no field from the change order -> builtin ("change not understood").
 * Records: `deliveries/<run>.jsonl` and the ledger `deliver` entry carry `served_by_version` (the slot that decided the ticket, not just the live pointer), `served_by_commit`, `served_by_tag`, `served_by_source` (repo-tag | builtin); delivery entries refresh the totals file.
 
+## Generic discovery (18 Dec)
+* `App._discover`: brief -> scenario id -> `engine_for`; Halden -> `discovery.run_discovery` (fixed list + overrides), others -> `discovery_generic.run_generic_discovery`.
+* Plan (`plan()`): policy sections (`sections()`: rule lines "S1 Skips." or markdown headings, routed by `SECTION_ROLE` over the section text) -> `CORE` -> "gets wrong" to every person -> suggested questions. People matched to topics by role words (`ROLES`), fallback owner, then first person.
+* Ask: queue, `PARALLEL` = 3 workers, one question per person at a time, follow-ups (`followups()`) pushed to the front; every row in the conversation has topic, kind (planned/core/suggested/followup/routed) and `fields`.
+* Mold: `build_mold` adds `{"name", "asked_lines"}` for every field a question was asked for, so unanswered code fields get a DEFAULT reason naming the lines.
+
 ## Generic decision engine (18 Dec)
 * Engine per product: `App.engine_for` reads `config/engines.json` by the brief's scenario id (Halden -> `halden`, unknown -> `generic`), recorded on the product with the reason.
 * `harness/generic_desk.py`: facts from the shop's systems (`helpdesk_get_ticket`; `orders_get` or `orders_search`; `payments_get` -> paid, refunded/credited, refundable; `orders_get_subscription`; `kitchen_get_cutoffs`), the mold of the served version (from the release tag) -> `plan.prompt` (rules with their quotes, tool argument names, facts, the customer's message inside `<customer_message>` marked as data) -> model JSON plan.
