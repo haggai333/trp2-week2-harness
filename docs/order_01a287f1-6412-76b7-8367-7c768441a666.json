@@ -1,0 +1,9 @@
+{
+ "run_id": "01a287f1-6412-76b7-8367-7c768441a666",
+ "order_id": "check-order-1",
+ "kind": "new_product",
+ "product_id": "contract-check-shop-01a287f1",
+ "client_name": "Contract check shop",
+ "virtual_now": "2026-01-05T09:00:00Z",
+ "request_text": "Build an app that refunds what each ticket asks for and tells the customer."
+}
