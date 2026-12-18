@@ -13,3 +13,8 @@ def fast_and_offline(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "RELEASES_MD", tmp_path / "RELEASES.md")
     monkeypatch.setattr(config, "RESULTS_MD", tmp_path / "RESULTS.md")
     monkeypatch.setenv("HIDDEN_CHECKS_DIR", str(tmp_path / "no-hidden-checks"))   # a test opts in to a checks dir
+    from harness import gh
+
+    def no_bot():                       # tests never use the real bot token in .env (no GitHub calls from tests)
+        raise gh.GHError("bot credentials disabled in tests")
+    monkeypatch.setattr(gh, "bot_credentials", no_bot)

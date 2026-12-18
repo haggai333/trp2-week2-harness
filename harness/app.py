@@ -648,6 +648,8 @@ class App:
                "served_by_version": real["served_by_version"], **served, "rules": info.get("rules"),
                "amount_cents": info.get("amount_cents"), "ticket_status": info.get("ticket_status"),
                "policy": info.get("policy"), "intent_source": info.get("intent_source"), "summary": real["summary"],
+               "engine": info.get("engine") or (product or {}).get("engine"),
+               "plan_problems": info.get("plan_problems"), "injection": info.get("injection"),
                "virtual_now": args.get("virtual_now")})
         if product:
             self._ledger_delivery(pid, product, version, rid, kind, real["status"], calls,
