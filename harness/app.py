@@ -246,14 +246,26 @@ class App:
     async def _build_v1(self, okey: str, w: World):
         run_id = self.store.get_order(okey).get("run_id") or "norun"
         await self._discover(okey, w)
-        p = self.store.get_product(self.store.get_order(okey)["product_id"]) or {}
+        pid = self.store.get_order(okey)["product_id"]
+        p = self.store.get_product(pid) or {}
         if w.real and self.engine_for(p) == "generic":
             # phase 1: smoke tests on the PRACTICE copy (factory token) only, then practice_reset; never fatal
             from zoneinfo import ZoneInfo
             from . import practice, shops
             tzn = shops.timezone_name(p.get("shop"))
             self._set(okey, state="testing", stage="testing", note="smoke tests on the practice copy")
-            await practice.smoke_bounded(w, run_id, ZoneInfo(tzn) if tzn else None)
+            mp = config.MOLDS / pid / "mold.json"
+            try:
+                mold = json.loads(mp.read_text()) if mp.exists() else None
+            except ValueError:
+                mold = None
+            rec = await practice.smoke_bounded(w, run_id, ZoneInfo(tzn) if tzn else None, mold)
+            if rec and rec.get("findings"):          # build findings, not a failure: the build goes on
+                p = self.store.get_product(pid) or {"product_id": pid}
+                p["build_findings"] = rec["findings"]
+                self.store.put_product(pid, p)
+                self._set(okey, note=f"practice writes: {len(rec['findings'])} build findings "
+                                     f"(ledger/practice_{run_id}.jsonl)")
         self._set(okey, state="building", stage="building", note="refund desk R1-R12, policy v1")
         self._set(okey, state="testing", stage="testing", note="running E1-E10 in-process")
         from . import selfcheck

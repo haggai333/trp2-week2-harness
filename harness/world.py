@@ -272,6 +272,8 @@ class World:
             # Phase 1: the live copy is not touched before mark_build_complete (practice copy only)
             log.error("LIVE COPY LOCKED: %s refused before mark_build_complete", logical)
             raise ToolError(logical, {"error": "live_locked: the live copy is not used before mark_build_complete"})
+        if kind == "app" and str(args.get("idempotency_key") or "").startswith("practice:"):
+            raise ToolError(logical, {"error": "practice key on the live copy refused"})
         if logical == "ask_person":
             n, cap = getattr(self, "questions_asked", 0), getattr(self, "max_questions", 60)
             if n >= cap:

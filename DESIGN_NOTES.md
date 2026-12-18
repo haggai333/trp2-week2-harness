@@ -133,8 +133,12 @@ Facts from the Sim Hours scenario preview, and where the code follows them:
   `practice_reset`). `World.live_locked` refuses every app-token call from the order's start until
   `mark_build_complete` (`_release_v1` unlocks in a `finally`, so serving never stays locked). Generic shops run
   `harness/practice.py` after discovery: a schema check of every desk tool (no call), read-only calls (cutoffs parsed
-  in shop time, orders search, one order's payment and tickets), then `practice_reset` always; record
-  `docs/practice_smoke_<run>.json`. Listing the app token's tools (tools/list) is not a service call.
+  in shop time, orders search, one order's payment, subscription and tickets), then ONE write per tool the mold can
+  lead to (note, address, refund 1 cent, credit 1 cent, skip, pause, swap, cancel last) with those real ids and the
+  argument names the live desk sends, keys `practice:<run>:<tool>:<n>` (World refuses a `practice:` key on the live
+  copy), then `practice_reset` in a `finally`. Each write -> `ledger/practice_<run>.jsonl` (tool, argument shape,
+  ok/error, error text, finding = argument | other | missing_tool | not_tested); failures are build findings on the
+  product record, never a crash. Record `docs/practice_smoke_<run>.json`. Listing the app token's tools (tools/list) is not a service call.
 * **Phase 2:** `ticket.created` (ticket_id, order_id) -> generic desk; `schedule.packing_report` -> packing report,
   filed once per week; its record says when it was due (Monday 09:00 shop time of that ISO week, `packing.due_at`) and
   whether it was on time; signed webhooks (not verified: CLAIMS gap); one mid-shift change order -> build 1.1.0 ->

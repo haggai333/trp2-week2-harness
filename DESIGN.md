@@ -95,7 +95,7 @@ function names are the places to check each statement; decisions D1-D17 with the
 - **The fallback.** If a version has no released tag (discovery cut, build over budget, gate refused), the harness's builtin slot serves, and the record says so with the reason.
 - **Engine-specific serving.** The generic desk reads the served tag's `mold.json`.
 
-- **Practice before live.** During the build only the practice copy (factory token) is used: app-token calls are refused until `mark_build_complete`. Generic shops get read-only smoke tests on the practice copy, then `practice_reset` (`harness/practice.py`).
+- **Practice before live.** During the build only the practice copy (factory token) is used: app-token calls are refused until `mark_build_complete`. Generic shops get smoke tests on the practice copy: reads, then one write per tool the mold uses, with real ids and `practice:` keys; failures are recorded as build findings in `ledger/practice_<run>.jsonl`; `practice_reset` always runs afterwards (`harness/practice.py`).
 
 ## 6. Change-over
 

@@ -193,3 +193,79 @@ def test_larkspur_people_hints_route_approvals_to_aoife_not_tomas():
     people = D.People(brief, shops.people_hints(SHOP))
     assert people.best("money") == "aoife" and people.best("kitchen") == "declan"
     assert people.best("support") == "roisin"
+
+
+# ------------------------------------------------------------------------------- practice write smoke tests
+class _ArgErrorWorld(FakeLarkspur):
+    """A practice copy whose refund tool rejects our argument names (a build finding, not a crash)."""
+    async def _raw_call(self, kind, tool, args, timeout):
+        if tool == "payments_refund":
+            self.calls.append((tool, dict(args)))
+            raise ToolError(tool, {"error": "validation_error: unexpected argument 'amount'"})
+        return await super()._raw_call(kind, tool, args, timeout)
+
+
+async def test_practice_writes_use_real_ids_and_reset_runs_even_when_a_write_fails():
+    w = _ArgErrorWorld()
+    w.live_locked = True
+    from zoneinfo import ZoneInfo
+    rec = await practice.smoke(w, RUN, ZoneInfo("Europe/Dublin"), larkspur_mold())
+    assert w.calls[-1][0] == "practice_reset" and rec["reset"] is True
+    done = {x["logical"]: x for x in rec["writes"]}
+    assert done["subscription_skip"]["ok"] and w.called("subscription_skip")[0]["subscription_id"] == "S1"
+    assert done["subscription_cancel"]["ok"] and list(done)[-1] == "subscription_cancel"    # cancel last
+    assert "credit" not in done                                  # the fixture mold never mentions credit
+    assert done["note"]["finding"] == "not_tested"               # no practice ticket found for the order
+    assert set(practice.write_tools(None)) >= {"refund", "credit", "subscription_skip", "orders_update_address"}
+    assert done["refund"]["ok"] is False and done["refund"]["finding"] == "argument"
+    assert {"logical": "refund", "tool": "payments_refund", "finding": "argument"}.items() <= rec["findings"][0].items()
+    rows = [json.loads(x) for x in open(config.LEDGER / f"practice_{RUN}.jsonl")]
+    refund = next(r for r in rows if r["logical"] == "refund")
+    assert refund["args_shape"]["amount_cents"] == "int" and "unexpected argument" in refund["error"]
+    assert rows[-1]["logical"] == "practice_reset" and rows[-1]["ok"]
+    assert "practice_" + RUN not in ledger.product_ids()                   # not a product ledger
+
+
+async def test_practice_reset_runs_even_when_the_smoke_times_out(monkeypatch):
+    import asyncio
+
+    class Hang(FakeLarkspur):
+        async def _raw_call(self, kind, tool, args, timeout):
+            if tool == "subscription_skip":
+                self.calls.append((tool, dict(args)))
+                await asyncio.sleep(30)
+            return await super()._raw_call(kind, tool, args, timeout)
+    monkeypatch.setattr(practice, "SMOKE_S", 0.3)
+    w = Hang()
+    w.call_timeout = 60
+    assert await practice.smoke_bounded(w, RUN, None, larkspur_mold()) is None
+    assert w.calls[-1][0] == "practice_reset"
+
+
+async def test_practice_keys_never_equal_live_keys_and_never_reach_the_live_copy():
+    from harness import plan as P
+    from harness.desk import key
+    w = FakeLarkspur()
+    rec = await practice.smoke(w, RUN, None, larkspur_mold())
+    pkeys = [a["idempotency_key"] for t, a in w.calls if a.get("idempotency_key")]
+    assert pkeys and all(k.startswith("practice:") for k in pkeys)
+    live = {key(RUN, "T-skip", "note", "note")}
+    for _ in rec["writes"]:
+        for t in ("refund", "credit", "subscription_skip", "subscription_cancel"):
+            live.add(P.effect_key(RUN, "T-skip", P.Act(type=t, target="S1", order_id="O1", subscription_id="S1")))
+    assert not set(pkeys) & live and not any(k.startswith("practice:") for k in live)
+    with pytest.raises(ToolError) as e:                                     # a practice key on the live copy
+        await w.call("refund", {"order_id": "O1", "amount_cents": 1, "idempotency_key": pkeys[0]})
+    assert "practice key" in str(e.value.payload)
+
+
+async def test_live_copy_still_refused_during_the_practice_writes():
+    w = FakeLarkspur()
+    w.live_locked = True
+    await practice.smoke(w, RUN, None, larkspur_mold())
+    assert w.live_locked is True
+    for logical, args in (("refund", {"order_id": "O1", "amount_cents": 1, "idempotency_key": "run-lark:x"}),
+                          ("get_ticket", {"ticket_id": "T-skip"})):
+        with pytest.raises(ToolError) as e:
+            await w.call(logical, args)                                     # kind="app"
+        assert "live_locked" in str(e.value.payload)
