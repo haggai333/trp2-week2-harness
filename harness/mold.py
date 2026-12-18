@@ -62,6 +62,8 @@ CODE_FIELDS = [
      [], "no hand-to-a-person rule stated; the desk still sends what it cannot decide to a person"),
     ("reply_signature", "text", "how customer replies are signed", None,
      "no signature stated; replies are signed with the shop's name from the brief"),
+    ("shop_timezone", "text", "the shop's time zone for deadlines and cutoffs (IANA name, e.g. America/Chicago)", None,
+     "no time zone stated: deadlines with an explicit offset are used as given; others are taken as UTC"),
     ("summary_channel", "text", "team chat channel where the shop wants a daily summary of the desk's work "
      "(name without '#')", None, "no summary channel stated: daily summaries are recorded and returned, not posted"),
     ("money_unit", "text", "unit of money amounts in the shop's systems", "integer US cents",

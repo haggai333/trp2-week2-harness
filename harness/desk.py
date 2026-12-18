@@ -304,6 +304,9 @@ async def handle_approval(world_for, store: Store, body: dict, webhook_id: str |
     tid = p["ticket_id"]
     decision = str(body.get("decision") or "").lower()
     try:
+        if p.get("engine") == "generic":
+            from .generic_desk import approval_generic
+            return await approval_generic(w, store, aid, p, decision, body.get("by"))
         if decision in ("approved", "approve", "yes", "accepted"):
             acts = [MoneyAction(**a) for a in p["actions"]]
             extra = await run_money(w, store, p["order_id"], p.get("customer", ""), acts, tid, p.get("run_id", ""))

@@ -470,6 +470,31 @@ class App:
         (config.DOCS / f"tool_check_{run_id}.json").write_text(json.dumps(report, indent=1))
 
     # ------------------------------------------------------------------ deliver
+    def engine_for(self, product: dict) -> str:
+        """'halden' (hand-tested deterministic engine) or 'generic' (model plan + code validation), by the brief's
+        scenario id in config/engines.json; a product whose scenario is unknown but whose client is Halden keeps
+        the Halden engine. Recorded on the product the first time."""
+        if product.get("engine"):
+            return product["engine"]
+        try:
+            conf = json.loads((config.ROOT / "config" / "engines.json").read_text())
+        except Exception:  # noqa: BLE001
+            conf = {"by_scenario": {"halden-trail": "halden"}, "default": "generic"}
+        shop = str(product.get("shop") or "")
+        if shop in conf.get("by_scenario", {}):
+            eng, why = conf["by_scenario"][shop], f"scenario {shop}"
+        elif not shop and "halden" in (str(product.get("client_name") or "") + str(product.get("product_id"))).lower():
+            eng, why = "halden", "scenario unknown; Halden client"
+        else:
+            eng, why = conf.get("default", "generic"), f"scenario {shop or 'unknown'} has no hand-tested engine"
+        product["engine"], product["engine_reason"] = eng, why
+        if product.get("product_id"):
+            p = self.store.get_product(product["product_id"]) or {}
+            p.update(engine=eng, engine_reason=why)
+            self.store.put_product(product["product_id"], p)
+        log.info("ENGINE %s: %s (%s)", product.get("product_id"), eng, why)
+        return eng
+
     def policy_for(self, product: dict, deliver_now):
         """The slot that serves a ticket: tickets opened (UTC, offset applied) before the change's effective time
         get the previous slot, all others the live one. Products from before blue-green use the old v1/v2 pick."""
@@ -543,6 +568,12 @@ class App:
                 w.app_token = at
             if not w.real and kind in ("ticket.created", "ticket_created", "ticket", "approval.decided", "approval_decided"):
                 res = {"status": "rejected", "summary": "world is synthetic (no https mcp_url); no action taken"}
+            elif kind in ("ticket.created", "ticket_created", "ticket") and self.engine_for(product) == "generic":
+                from .generic_desk import handle_ticket_generic
+                res = await handle_ticket_generic(w, self.store, ticket_id=str(payload.get("ticket_id")),
+                                                  product=product, version=version,
+                                                  run_id=product.get("run_id", run_id),
+                                                  virtual_now=args.get("virtual_now"))
             elif kind in ("ticket.created", "ticket_created", "ticket"):
                 res = await handle_ticket(w, self.store, ticket_id=str(payload.get("ticket_id")),
                                           order_id=payload.get("order_id"), today=_vdate(args.get("virtual_now")),

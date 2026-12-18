@@ -39,6 +39,21 @@ CANDIDATES = {
     "request_approval": ["teamchat_request_approval"],
     "get_approval": ["teamchat_get_approval"],
     "post": ["teamchat_post"],
+    # generic engine (Larkspur-style worlds; Sim Hours Factory contract guide). Explicit names, no guessing.
+    "search_tickets": ["helpdesk_search"],
+    "merge": ["helpdesk_merge"],
+    "orders_get": ["orders_get"],
+    "orders_search": ["orders_search"],
+    "orders_update_address": ["orders_update_address"],
+    "get_subscription": ["orders_get_subscription"],
+    "subscription_skip": ["subscription_skip"],
+    "subscription_pause": ["subscription_pause"],
+    "subscription_cancel": ["subscription_cancel"],
+    "subscription_swap": ["subscription_swap"],
+    "payments_get": ["payments_get"],
+    "credit": ["payments_issue_credit", "payments_credit"],
+    "kitchen_cutoffs": ["kitchen_get_cutoffs"],
+    "kitchen_report": ["kitchen_file_packing_report"],
 }
 FUZZY: dict[str, list[str]] = {}   # no fuzzy tool guessing: a missing tool is logged loudly
 ALIASES = {
@@ -65,6 +80,9 @@ ALIASES = {
     "page_id": ["page_id"],
     "policy_id": ["page_id", "policy_id"],
     "approval_id": ["approval_id"],
+    "subscription_id": ["subscription_id", "sub_id"],
+    "week": ["week", "week_id", "iso_week"],
+    "address": ["address", "new_address", "shipping_address"],
 }
 RETRY_DELAYS = [1, 2, 4, 8]
 RETIRE_CLOSE_AFTER_S = 60.0   # a retired connection is closed this long after it is retired
@@ -203,6 +221,11 @@ class World:
                 log.error("TOOL NAME GUESS: %s -> %s (fuzzy)", logical, hits[0])
                 return hits[0]
         return None
+
+    def schema(self, kind: str, logical: str) -> tuple[str | None, dict]:
+        """(real tool name, inputSchema) for a logical name, or (None, {}) when the world lacks it."""
+        tool = self.resolve(kind, logical)
+        return (tool, (self.tools.get(kind, {}).get(tool) or {}).get("inputSchema") or {}) if tool else (None, {})
 
     def adapt(self, tool: str, schema: dict, args: dict) -> dict:
         props = (schema or {}).get("properties") or {}

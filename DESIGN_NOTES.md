@@ -116,6 +116,12 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * Change: `_change` builds (`_change_factory`: mold 1.1.0 -> stages -> gate) bounded by `CHANGE_BUILD_S`; ticket deliveries wait on a per-product event until the switch (bounded by `CHANGE_WAIT_S`). Slow build -> builtin slot now, `_late_slot` switches to the tag when it releases. Mold 1.1.0 with no field from the change order -> builtin ("change not understood").
 * Records: `deliveries/<run>.jsonl` and the ledger `deliver` entry carry `served_by_version` (the slot that decided the ticket, not just the live pointer), `served_by_commit`, `served_by_tag`, `served_by_source` (repo-tag | builtin); delivery entries refresh the totals file.
 
+## Generic decision engine (18 Dec)
+* Engine per product: `App.engine_for` reads `config/engines.json` by the brief's scenario id (Halden -> `halden`, unknown -> `generic`), recorded on the product with the reason.
+* `harness/generic_desk.py`: facts from the shop's systems (`helpdesk_get_ticket`; `orders_get` or `orders_search`; `payments_get` -> paid, refunded/credited, refundable; `orders_get_subscription`; `kitchen_get_cutoffs`), the mold of the served version (from the release tag) -> `plan.prompt` (rules with their quotes, tool argument names, facts, the customer's message inside `<customer_message>` marked as data) -> model JSON plan.
+* `harness/plan.py` `validate()`: allowed types only (reply, set_status, refund, credit, subscription_skip/pause/cancel/swap, orders_update_address, request_approval, hand_to_person); cited rule must be in the mold; ids must be this customer's; money a positive integer of cents and per order <= refundable; cutoff before for skip/swap/pause/address; world tool present with all required arguments; instruction-like customer text -> no effects. Any problem -> whole ticket to a person, problems in the note and in the delivery record (`plan_problems`).
+* Effects run in order, each once: idempotency key `<run>:<ticket>:<target>:<action>` (same on resend) + the money table. Above the limit: one `teamchat_request_approval` to the mold's channel, plan stored as pending; `approval.decided` runs it (`approval_generic`), duplicates change nothing.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.
