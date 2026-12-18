@@ -95,7 +95,7 @@ Gates from the rubric and how the plan meets them:
 | 8 | 0.5 | **Cost + routing records**: per call tokens/cost/time to the ledger; routing changes `{reason}`; RESULTS.md generated from ledger with before/after effect | `results.py` output matches ledger sums |
 | 9 | 0.5 | **schedule.\* deliveries**: `schedule.daily_summary` -> summary from `deliveries/` via teamchat (no money); other schedule.* handled + logged | fake-world test |
 | 10 | 0 | ~~**Dockerfile + sandbox env** (`$PORT`, `SIMHOURS_*`, workdir)~~ DROPPED 18 Dec: no sandbox this week | - |
-| 11 | 0.5 | **Docs**: README, DESIGN.md (1-2 pages), CLAIMS.md (gaps + note to client) | docs-vs-code pass |
+| 11 | 0.5 | **Docs**: README, DESIGN.md (1-2 pages), CLAIMS.md (gaps + note to client) | docs-vs-code pass. FIRST DRAFT 18 Dec (refresh after Larkspur) |
 
 If the day runs short: 9 -> 10 moves to Sat morning -> 7 shrinks to "tag + pointer switch". Steps 1-6 and 8 are not optional (each is a rubric row).
 

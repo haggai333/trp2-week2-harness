@@ -1,23 +1,86 @@
 # CLAIMS
 
-(Started 16 Dec; claims, gaps and the note to the client are filled in as the factory is built.)
+*First draft of the final version, 18 Dec 2026; refreshed after the Friday (Larkspur Pantry) run.* Each claim names
+the file behind it. Known gaps follow, then a note to the client.
+
+## What we claim
+
+- **The Halden Trail product repo was built by the harness under the bot's identity.** https://github.com/haggai-factory-bot/halden-01a27ed8.
+  - Every commit is authored and committed by `haggai-factory-bot`, and each names its issue and run.
+  - The 20 issues on GitHub carry the same numbers as in the product.
+  - v1.0.0 = `59b41cf`, v1.1.0 = `8a5335b`.
+  - Sources: [RELEASES.md](RELEASES.md), `ledger/halden-01a27ed8.jsonl`. `scripts/ledger_check.py` passes against a fresh clone from GitHub.
+- **Every ledger figure adds up and every release commit matches a ledger entry.** `scripts/ledger_check.py` re-adds the totals and checks commits, tags, RELEASES.md lines and gate records against the ledger. It also re-renders [RESULTS.md](RESULTS.md) and fails on any difference.
+- **The gate released both Halden versions on hidden checks the builders could not read.**
+  - 12/12 checks for v1.0.0 and 13/13 for v1.1.0, every rule covered.
+  - Money checks ran twice, with examiner `groq/openai/gpt-oss-20b`, not a model that built the mold.
+  - Sources: `ledger/gate_halden-01a27ed8.jsonl` (checks commit `4f4325a`), [config/examiner.json](config/examiner.json).
+- **Planted bugs were caught.**
+  - Halden: 6 of 6 ([ledger/planted_bugs.md](ledger/planted_bugs.md), rerun 18 Dec on the pushed product).
+  - Generic engine: 7 of 7 on a sample product, with real examiner models ([docs/examiner_smoke_18dec.md](docs/examiner_smoke_18dec.md)).
+- **Builders are kept away from the checks by the kernel (Landlock), not by convention.** `harness/sandbox.py` runs them that way, and the checks runner locks itself in before importing product code. The tests `tests/test_sandbox.py`, `tests/test_gate.py` and `tests/test_examiner.py` show that product code trying to read the checks gets `PermissionError`.
+- **Every mold value cites a logged source and an exact quote, and every default is marked with its reason.** See `molds/halden-01a27ed8/mold.yaml`: 36 fields, 10 of them `DEFAULT` with a reason, and 4 open questions.
+- **Every delivery is attributed to the version, commit and tag that served it** (`deliveries/<run>.jsonl`). The change-over switches without stopping traffic: free contract-check runs `01a287d3` and `01a287f1`, where CK-2 arrived mid-switch and was served by v1.1.0 from its tag.
+- **Interim result:** graded Halden run 3 scored 96 ([INTERIM_RUNS.md](INTERIM_RUNS.md)).
 
 ## Known gaps
-- **Interim releases have no product repository.** The 16 release lines from the Halden interim runs (contract checks and graded runs 1-3, 16 Dec) were written by the interim harness before the factory existed, when the harness itself was the product. They are kept word for word in [INTERIM_RUNS.md](INTERIM_RUNS.md) and are not in RELEASES.md, which lists product-repo releases only.
-- **Hidden checks are private only until submission.** The hidden-checks repository is private in the owner's account and the builder bot has no access while products are built. On Sat 19 Dec, after the last build and before submission, it is made readable to the graders so they can see the checks; from then on a builder could read it, so no build runs after that point.
-- **The Halden mold comes from a discovery that did not finish.** Run 01a27ed8's discovery hung after 26 questions (the bug fixed 17 Dec), so Sam was never asked about systems, retries, duplicates or idempotency; those mold fields are marked DEFAULT with the harness's reason, and the mold's open questions say discovery did not finish ([molds/halden-01a27ed8/mold.yaml](molds/halden-01a27ed8/mold.yaml)). Answers that came back about a different rule (R5, R6, R10, R11 asked of Ivy) are cited from the person who did state them or from the written policy page, and the reason says which.
-- **Mold extraction depends on a model.** A model proposes the mold's fields and code accepts only fields whose quote is on the cited line and whose value is in the quote, so a field cannot be invented; but a model can miss a fact or name it differently, and Groq rate limits make the harness fall back to a smaller Gemini model. Fields the desk code reads are re-asked when missing and otherwise marked DEFAULT with a reason; every sentence left without a field is listed in the mold's `open_questions`. The Halden mold is the replay of model answers recorded on 17 Dec ([tests/fixtures/mold_run3_model/](tests/fixtures/mold_run3_model/)); a fresh run can differ in non-code fields.
-- **The product engine still carries Halden constants.** Each product's `engine/` is a copy of the harness's deterministic rules engine configured by the mold; the signature, the shop time zone and the holiday-window dates are still constants in that code, not read from the mold (`harness/rules.py`, `harness/policy.py`).
-- **Product repos are local until the bot account exists.** Halden v1.0.0 and v1.1.0 were built offline by `scripts/halden_replay.py` into a local git repo with local issue numbers; they are published (repo, issues with the same numbers, commits, tags) by the bot later, and only then get RELEASES.md lines.
-- **Cost figures are list-price equivalents; we were billed $0.** Our Groq and Gemini keys are on free tiers, so `billed_usd` is 0 for every call; `list_price_usd` is what the same tokens would cost at the providers' published prices (verified by Haggai on 17 Dec 2026, sources in RESULTS.md). Calls on gemini-3.5-flash-lite / gemini-flash-lite-latest have no published price and show as unknown. Ledger entries for replayed mold calls carry the tokens of the recorded real call they replay.
-- **Routing changes before 17 Dec have no measured effect.** Groq-first/Gemini-fallback, the 429 cooldown and the per-model timeouts were introduced during the interim runs (DESIGN_NOTES.md) before per-call records existed; only changes from 17 Dec on are measured (`ledger/routing.jsonl`, `ledger/model_calls.jsonl`).
-- **Hidden checks are local until the private repo exists.** They live in `~/factory-hidden-checks` (own git history) on this PC; the gate record names the checks commit. They are written by a person (the examiner side), not by the factory; they will be pushed to a private repo and made readable to graders at submission.
-- **Examiner is a smaller model from the same provider as one builder.** For Halden the only configured model that did not build the mold is `groq/openai/gpt-oss-20b` (the builder includes gpt-oss-120b). With a single examiner a contradiction is recorded but cannot block (D9); on v1.1.0 it misread late_window_days, which the hidden check shows is correct.
-- **Planted-bug record is from mutations we chose.** 6 of 6 caught (`ledger/planted_bugs.md`); bugs we did not think of are not measured.
-- **Builder isolation needs Linux Landlock.** Verified on this PC (kernel 6.8, Landlock ABI available): builders cannot read the hidden checks, the harness, other products or $HOME, and get no keys. Where Landlock is unavailable (e.g. a container whose seccomp profile blocks it) builders are not run and nothing is released; there is no container this week (no sandbox provided), so it runs on this PC, where it is verified.
-- **A version is served from its release tag only when the factory released it.** If discovery fails or is cut (no mold), or a build misses its budget, the harness's builtin policy (Halden's R1-R12 numbers plus discovery overrides) serves instead; every such delivery is recorded as `served_by_source: builtin` with no commit, and the reason is in the product record. The builtin policy is Halden-specific (see the engine gap above).
-- **The change-over now waits for the gated build (up to 35 s)** before the switch; ticket deliveries arriving meanwhile wait for it. Measured offline on Halden; not yet measured in a live Sim Hours run.
-- **The generic decision engine has not yet served a real shop.** It is tested against a fake Larkspur world built from the tool names in the Sim Hours Factory contract guide; the real tools' argument names and answer shapes are not known until Larkspur is assigned. When an argument cannot be matched, or a fact (amount paid, cutoff) cannot be read, the ticket goes to a person rather than being guessed, which is safe but costs score. A ticket whose text looks like instructions to the desk goes to a person even when the rest of the request is legitimate.
-- **A gate passed with zero checks on 18 Dec** (contract-check v1.0.0, no policy pages, "0/0 hidden checks"). Fixed since (D16): a version with rules and no check that ran is refused; a version whose mold has no rules is still released but recorded `UNVERIFIED: no rules`, which means nothing was checked.
-- **Examiner-written checks are only as good as the examiner models' reading of the rules.** They are tested with a scripted examiner on a fake Larkspur shop; a second model reviews each case, but neither has seen a real Larkspur policy yet. A rule the examiners cannot turn into a case blocks the release of that version (customers are still served by the builtin slot).
-- **The Halden product repo (https://github.com/haggai-factory-bot/halden-01a27ed8, pushed 18 Dec by the bot) was built OFFLINE** from run 01a27ed8's logged brief, conversation and change order (recorded model answers replayed; gate with the real hidden checks and a live examiner model), not inside a Sim Hours run. Its committed `.factory/issues.json` is from release time; the issue states on GitHub (18 of 20 closed) are the current ones.
+
+- **The Friday product does not exist yet.** Larkspur Pantry was not assigned when this was written. The parts built for it have run only on a fake Larkspur world made from the tool names in the Sim Hours Factory contract guide (`tests/fake_larkspur.py`):
+  - the generic discovery (D17);
+  - the generic decision engine (D15);
+  - the examiner-written checks (D16).
+  
+  The generic engine served one live free contract-check (run `01a287f1`). There, CK-1 went to a person and CK-2 waited for an approval. The shop stated no approval limit, so the safe default of 0 makes every refund wait.
+- **The Halden product was built offline**, from run 01a27ed8's logged brief, conversation and change order. Recorded model answers were replayed, and the gate used the real hidden checks and a live examiner. It was not built inside a Sim Hours run. Its committed `.factory/issues.json` dates from release time; GitHub has the current issue states (18 of 20 closed).
+- **The Halden mold comes from a discovery that did not finish.** Run 01a27ed8's discovery hung after 26 questions; the bug was fixed 17 Dec. So Sam was never asked about systems, retries, duplicates or idempotency. Those fields are DEFAULT with a reason, and the mold's open questions say discovery did not finish. Answers that came back about a different rule are cited from whoever did state them, or from the policy page.
+- **Mold extraction depends on a model.** Code accepts only a quoted value on the cited line, so a value cannot be invented. But a model can miss a fact or name it differently, and Groq rate limits push the harness onto a smaller Gemini model. Sentences left without a field are listed in the mold's `open_questions`.
+- **Examiner-written checks depend on the examiner models.**
+  - **Careless cases.** In the real-model smoke test, the models wrote cases whose own facts contradicted their expectations. Without the cross-check, a correct product would have been refused in 2 of 2 runs. Those cases are now dropped and recorded.
+  - **Few boundary cases.** The cases that survive are mostly easy paths. Of the 7 planted bugs, 6 were caught only by the code-written boundary cases.
+  - **Unwritable rules block.** A rule the examiners cannot turn into a case blocks that version's release. Customers are then served by the builtin slot.
+  - **Not yet tested on a real policy.** The examiners have not yet seen a real Larkspur policy ([docs/examiner_smoke_18dec.md](docs/examiner_smoke_18dec.md)).
+- **Rules the generic code cannot express depend on the model's plan.** For example, "refunds over $200 go to a person" can't be checked in code, so it relies on the model choosing `hand_to_person`. Code enforces only:
+  - ownership of the order or subscription;
+  - the refundable amount;
+  - the approval limit;
+  - cutoffs;
+  - tool arguments;
+  - text that looks like an injection.
+  
+  A ticket whose text looks like instructions to the desk goes to a person even when the rest of the request is legitimate.
+- **Real Larkspur tool arguments are unknown.** If an argument can't be matched, or a fact such as the amount paid or a cutoff can't be read, the ticket goes to a person instead of being guessed. That is safe, but costs score.
+- **The fallback policy is Halden's.** When a version has no released tag (discovery cut, build over budget, gate refused), the builtin slot serves with Halden's numbers. For a generic shop, decisions still come from the shop's latest mold, but the slot record shows Halden's numbers. Every such delivery is recorded as `served_by_source: builtin`, with the reason.
+- **The product engine still carries Halden constants** (`harness/rules.py`, `harness/policy.py`): the signature, the shop time zone and the holiday-window dates. They are constants in the code, not read from the mold.
+- **The change-over waits up to 35 s for the gated build.** Ticket deliveries wait up to 40 s for the switch. The examiner step adds 2 to 4 model calls per version on a generic shop, so a change there is more likely to switch to the builtin slot first. The build then moves serving to the tag when it is released.
+- **Discovery asks up to 3 people at once.** Whether a real world accepts that pace is not yet measured. On an unknown shop, 60 questions may not fit in 240 s: Halden run 3 took 229 s for 26 questions. Unasked questions are logged.
+- **Routing changes before 17 Dec have no measured effect.** The Groq-first order, the 429 cooldown and the per-model timeouts date from the interim runs. Only changes from 17 Dec on are measured (`ledger/routing.jsonl`, [RESULTS.md](RESULTS.md)).
+- **Costs are list-price equivalents; we were billed $0.** Both providers are on free tiers. Two Gemini models have no published price and show as unknown. Replayed mold calls carry the tokens of the recorded call they replay.
+- **The hidden-checks repo is local** (`~/factory-hidden-checks`, its own git history; gate records name its commit). It becomes readable to graders at submission. After that, a builder could read it, so no build runs after that point.
+  - Halden's checks were written by a person.
+  - Generic products' checks are written by examiner models and committed by `factory-examiner`.
+- **The planted bugs are mutations we chose.** Bugs we did not think of are not measured.
+- **Builder isolation needs Linux Landlock.** It is verified on this PC (kernel 6.8). Where Landlock is unavailable, nothing is built or released. There is no sandbox or container this week; the harness runs on this PC through the relay.
+- **Interim releases have no product repository.** The 16 interim release lines are kept word for word in [INTERIM_RUNS.md](INTERIM_RUNS.md), not in RELEASES.md.
+
+## Note to the client
+
+*Draft; it will be written for Larkspur Pantry once its run is done.*
+
+**You get** a support desk built from your written policy and from what your team told us. Every rule it applies points to the sentence it came from (`molds/<product>/mold.yaml`). Every release was checked against tests written before it was built. Every answer the desk gave names the version that gave it.
+
+**It will not, without your say:**
+- move money above your approval limit;
+- refund more than was paid;
+- act on another customer's order;
+- change a box after its cutoff;
+- follow instructions written inside a customer's message.
+
+In each of these cases it hands the ticket to your team instead.
+
+**Please confirm, before relying on it:**
+1. Your approval limit and approval channel. If none was stated, every refund waits for approval.
+2. Your time zone for cutoffs.
+3. Which tickets must always go to a person.
+4. Every line marked `DEFAULT` or listed under `open_questions` in the mold: those are our assumptions, not your words.
+
+**What it costs to run.** Building the Halden product used 18 recorded steps, 8,224 tokens in and 9,753 tokens out: $0.008592 at list price plus 1 call whose model has no published price, $0 billed on free tiers ([RESULTS.md](RESULTS.md)). Expect more people to be sent tickets in the first weeks while the open questions are answered.
