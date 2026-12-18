@@ -5,7 +5,7 @@ function names are the places to check each statement; decisions D1-D17 with the
 
 ## 1. Front door
 
-- **No public server.** Sim Hours reaches us through its relay. `harness/relay.py` keeps `RELAY_POLLERS` long-polls open (default 4, the platform's limit). Each message runs in its own task and is answered with `endpoint_reply`.
+- **No public server.** Sim Hours reaches us through its relay. `harness/relay.py` keeps `RELAY_POLLERS` long-polls open (default 3: the platform allows 4 waiting polls). Acks and replies go over a second session, so they never wait behind a poll (a health reply once waited 16.7 s behind 4 polls on one session). Each message runs in its own task and is answered with `endpoint_reply`.
 - **The contract tools** are in `harness/app.py`: `describe`, `submit_order`, `order_status`, `deliver`, plus relay webhooks such as `approval.decided`.
 - **Repeats are safe:**
   - a `deliver` is keyed on its request id: the first result is stored before replying and returned for every repeat (`Store.put_deliver`);

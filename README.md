@@ -31,7 +31,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 #   GROQ_API_KEY, GEMINI_API_KEY          models (free tiers)
 #   SIMHOURS_RELAY_URL, SIMHOURS_RELAY_KEY   the Sim Hours relay (front door)
 #   GH_BOT_TOKEN, GH_BOT_USER             the bot account that owns product repos
-#   optional: GROQ_MODEL, GEMINI_MODEL, RELAY_POLLERS (default 4), HARNESS_DB, HIDDEN_CHECKS_DIR
+#   optional: GROQ_MODEL, GEMINI_MODEL, RELAY_POLLERS (default 3), HARNESS_DB, HIDDEN_CHECKS_DIR
 .venv/bin/python scripts/bot_check.py    # the token is the bot's; it can create a repo, open an issue and push
 ./run.sh                                 # the worker (front door); restarts itself; log in logs/worker.out
 .venv/bin/python -m pytest -q            # tests (offline; tests never call a model or GitHub)

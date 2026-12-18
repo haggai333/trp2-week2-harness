@@ -1,7 +1,12 @@
 """Relay worker: the front door, reached through Sim Hours' relay (no public server needed).
 
 Loop per poller: endpoint_inbox_next(wait_s=20) -> endpoint_inbox_ack -> handle in its own task ->
-endpoint_reply(message_id, output|error). One shared MCP session; reconnects on failure.
+endpoint_reply(message_id, output|error). Reconnects on failure.
+
+Two MCP sessions: "poll" carries the long polls (endpoint_inbox_next, up to 20 s each) and "ctl" carries acks and
+replies. 18 Dec 15:54: with 4 long polls and the acks/replies on ONE session, a health reply waited 16.7 s behind
+the waiting polls (5 s deadline, "expired"); the platform allows 4 waiting polls, so we keep 3 pollers and send
+acks/replies on their own session, which never waits behind a poll. Every reply records its timings (relay.jsonl).
 """
 from __future__ import annotations
 
@@ -55,42 +60,53 @@ def _tool(item) -> str:
 class Relay:
     def __init__(self, app: App):
         self.app = app
-        self.conn: MCPConn | None = None
-        self.gen = 0
-        self.lock = asyncio.Lock()
+        self.conns: dict[str, MCPConn | None] = {"poll": None, "ctl": None}
+        self.gens: dict[str, int] = {"poll": 0, "ctl": 0}
+        self.locks: dict[str, asyncio.Lock] = {"poll": asyncio.Lock(), "ctl": asyncio.Lock()}
         self.active: set[str] = set()
         self.tasks: set[asyncio.Task] = set()
         self.stop = asyncio.Event()
 
-    async def connect(self, seen_gen=None):
-        async with self.lock:
-            if self.conn is not None and (seen_gen is None or seen_gen != self.gen):
+    @property
+    def conn(self) -> MCPConn | None:            # the polling session (kept for callers and tests)
+        return self.conns["poll"]
+
+    @property
+    def gen(self) -> int:
+        return self.gens["poll"]
+
+    async def connect(self, seen_gen=None, which: str = "poll"):
+        async with self.locks[which]:
+            if self.conns[which] is not None and (seen_gen is None or seen_gen != self.gens[which]):
                 return
-            if self.conn is not None:
-                await self.conn.close()
-                self.conn = None
+            if self.conns[which] is not None:
+                await self.conns[which].close()
+                self.conns[which] = None
             delay = 1
             while not self.stop.is_set():
                 try:
-                    self.conn = await MCPConn(config.RELAY_URL, config.RELAY_KEY, "relay").open()
-                    self.gen += 1
-                    log.info("relay connected (gen %d)", self.gen)
+                    self.conns[which] = await MCPConn(config.RELAY_URL, config.RELAY_KEY, f"relay-{which}").open()
+                    self.gens[which] += 1
+                    log.info("relay connected (%s, gen %d)", which, self.gens[which])
                     return
                 except Exception as e:  # noqa: BLE001
-                    log.error("relay connect failed: %s; retry in %ds", type(e).__name__, delay)
+                    log.error("relay connect (%s) failed: %s; retry in %ds", which, type(e).__name__, delay)
                     await asyncio.sleep(delay)
                     delay = min(delay * 2, 30)
 
     async def rcall(self, tool, args, timeout=40):
+        which = "poll" if tool == "endpoint_inbox_next" else "ctl"     # acks/replies never wait behind a poll
         for attempt in range(3):
-            gen = self.gen
+            if self.conns[which] is None:
+                await self.connect(which=which)
+            gen = self.gens[which]
             try:
-                return await self.conn.call(tool, args, timeout=timeout)
+                return await self.conns[which].call(tool, args, timeout=timeout)
             except Exception as e:  # noqa: BLE001
                 if type(e).__name__ == "ToolError":
                     raise
-                log.warning("relay %s failed (%s); reconnecting", tool, type(e).__name__)
-                await self.connect(seen_gen=gen)
+                log.warning("relay %s failed (%s); reconnecting %s", tool, type(e).__name__, which)
+                await self.connect(seen_gen=gen, which=which)
         raise RuntimeError(f"relay {tool} failed after reconnects")
 
     async def poller(self, n):
@@ -121,21 +137,30 @@ class Relay:
                     await self.rcall("endpoint_inbox_ack", {"message_id": mid}, timeout=15)
                 except Exception as e:  # noqa: BLE001
                     log.warning("ack %s failed: %s", mid, e)
+            t0 = time.time()
             ack_task = asyncio.create_task(ack())        # ack runs alongside the work, not before it
             if cached is not None:
                 out, err = cached.get("output"), cached.get("error")
             else:
                 out, err = await self.dispatch(item)
                 self.app.store.put_reply(mid, {"output": out, "error": err})
+            t_work = time.time()
             await ack_task
+            t_ack = time.time()
             args = {"message_id": mid}
             if err:
                 args["error"] = err
             else:
                 args["output"] = out
             res = await self.rcall("endpoint_reply", args, timeout=20)
-            jsonl(RAW_LOG, {"t": time.time(), "dir": "out", "message_id": mid, "kind": item.get("kind"),
-                            "tool": item.get("tool"), "reply": args, "relay_status": res})
+            t_end = time.time()
+            timing = {"work_s": round(t_work - t0, 3), "ack_wait_s": round(t_ack - t_work, 3),
+                      "reply_s": round(t_end - t_ack, 3), "since_sent_s": round(t_end - sent_ts(item), 3)}
+            jsonl(RAW_LOG, {"t": t_end, "dir": "out", "message_id": mid, "kind": item.get("kind"),
+                            "tool": item.get("tool"), "reply": args, "relay_status": res, "timing": timing})
+            if timing["since_sent_s"] > 2 or str((res or {}).get("status")) == "expired":
+                log.warning("SLOW REPLY %s %s: %s, relay status %s", item.get("kind"), mid, timing,
+                            (res or {}).get("status"))
         except Exception as e:  # noqa: BLE001
             log.error("handle %s failed: %s", mid, e)
         finally:
@@ -208,14 +233,16 @@ async def main():
     loop = asyncio.get_running_loop()
     for s in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(s, relay.stop.set)
-    await relay.connect()
-    pollers = [asyncio.create_task(relay.poller(i)) for i in range(min(config.POLLERS, 4))]
+    await relay.connect(which="poll")
+    await relay.connect(which="ctl")
+    pollers = [asyncio.create_task(relay.poller(i)) for i in range(max(1, min(config.POLLERS, 3)))]
     log.info("worker up: %d pollers", len(pollers))
     await relay.stop.wait()
     for p in pollers:
         p.cancel()
-    if relay.conn:
-        await relay.conn.close()
+    for c in relay.conns.values():
+        if c:
+            await c.close()
 
 
 if __name__ == "__main__":

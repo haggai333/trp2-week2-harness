@@ -189,6 +189,16 @@ Facts from the Sim Hours scenario preview, and where the code follows them:
 * Groq default model is openai/gpt-oss-120b (llama-3.3-70b-versatile is not available on this key); Gemini lite models are the fallback.
 * Ticket status: exact values (waiting_on_customer, with_person, solved) are sent whenever the world enum allows them (Halden does, per the Sim Hours guide). FALLBACK ONLY if the enum lacks our value: waiting_on_customer -> pending; with_person -> open + helpdesk note "needs a person". Every fallback use is logged as ERROR "STATUS FALLBACK USED".
 
+## Relay health timeout (18 Dec 15:53-15:55)
+* Sim Hours health checks timed out (5 s deadline). `logs/relay.jsonl`: the health item arrived 0.46 s after it was
+  sent, but ack + reply landed 16.7 s later ("expired"); normal is 0.6-1.8 s. Cause: 4 long polls (20 s each) and the
+  acks/replies shared ONE relay session, and the platform allows 4 waiting polls, so when the inbox was quiet the
+  reply waited for a poll to end. Busy runs hid it (polls kept returning items).
+* Fix: 3 pollers (`RELAY_POLLERS` default 3) on the "poll" session; acks and replies on a separate "ctl" session.
+  Each reply records `timing` (work, ack wait, reply, since sent) in relay.jsonl, and a reply over 2 s logs
+  "SLOW REPLY". `tests/test_relay_health.py`: a fake relay with the 4-request limit answers health in under 2 s
+  (the old layout took 5 s there).
+
 ## Lessons (Halden runs 1-3, 16 Dec)
 * **Run 1 (01a27e74, score 60): lines-as-dict.** `order.lines` is a dict keyed by line_id (`{"L1":..., "SHIP":...}`); we iterated it as a list, found 0 lines and asked "which item?" on 34 tickets. Lesson: the fake world was built from the preview, not from a real response. Save one real response per tool (`docs/world_tools_*`, `logs/world_*`) and build test fixtures from it before the graded run (now `tests/test_real_run.py`).
 * **Run 2 (01a27ea4, score 93): lateness.** Deliver allows 120 s, but the effective deadline was ~60 s from `sent_at` (relay wait + queueing), and each ticket made ~10 sequential world calls at 5-20 s each under load, so 11 of 47 deliveries were late. Lesson: measure from `sent_at`, not from when we picked the message up. Fix: 50 s watchdog answers `deferred` and keeps working; independent world calls run in parallel; model and world calls have per-try timeouts; 4 pollers.
