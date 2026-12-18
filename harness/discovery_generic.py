@@ -12,7 +12,10 @@ long questions that mention several rules get the wrong answer. So:
       duplicates, test mode, reply signature, and to EVERY person "anything a new system usually gets wrong here?";
    c. each person's suggested_questions, verbatim (duplicates of a question already planned are skipped).
    Up to PARALLEL questions are in flight at once, never two to the same person (Halden run 3 needed ~9 s per
-   answer: 26 questions in 229 s one at a time).
+   answer: 26 questions in 229 s one at a time). Safety net: a rate-limit answer (429 / "rate limit" / "too
+   many") or an answer slower than SLOW_S drops discovery to ONE question at a time for the rest of the run
+   ("DISCOVERY SERIAL FALLBACK", logged and noted in the conversation); a question refused by a rate limit is
+   asked once more, serially.
 3. Follow-ups, asked next, one topic each, at most FOLLOWUPS_PER_ANSWER per answer and never on a follow-up's
    answer except to route it: "ask X" / "X decides" -> the same question to X; an amount with a limit -> "is
    exactly that amount over the limit?"; a time without a zone -> "which time zone?"; "channel" without a name ->
@@ -34,6 +37,8 @@ from .redact import jsonl
 log = logging.getLogger("discovery")
 FOLLOWUPS_PER_ANSWER = 2
 PARALLEL = 3            # questions in flight at once, to different people (Halden run 3: ~9 s per answer)
+SLOW_S = 15.0           # an answer slower than this -> one question at a time for the rest of discovery
+RATE_LIMITED = re.compile(r"\b429\b|rate.?limit|too many|slow down|throttl", re.I)
 SECTION = re.compile(r"^\W*([A-Z]{1,3}\d{1,3})\b[\s.:)-]*([^.:\n]{2,60})")      # "S1 Skips." -> (S1, Skips)
 HEADING = re.compile(r"^\s{0,3}#{1,4}\s+(.{2,60}?)\s*#*\s*$")
 
@@ -248,13 +253,23 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
     people = People(brief)
     queue = plan(brief, pages, people)
     planned = len(queue)
-    st = {"asked": 0, "routed": 0, "followups": 0, "tz": False}
+    st = {"asked": 0, "routed": 0, "followups": 0, "tz": False, "limit": PARALLEL, "serial": None}
     answered: dict[str, list[str]] = {}
     done: set[tuple[str, str]] = set()
     busy: set[str] = set()                       # one question at a time per person
     wake = asyncio.Event()
 
+    def serial(why: str) -> None:
+        if st["limit"] == 1:
+            return
+        st["limit"], st["serial"] = 1, why
+        n = f"DISCOVERY SERIAL FALLBACK: {why}; one question at a time from now on"
+        log.error(n)
+        jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "serial", "note": n})
+
     def take() -> dict | None:
+        if len(busy) >= st["limit"]:
+            return None
         for i, item in enumerate(queue):
             if item["who"] not in busy:
                 return queue.pop(i)
@@ -282,6 +297,7 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
             done.add(key)
             busy.add(item["who"])
             st["asked"] += 1
+            t0 = loop.time()
             try:
                 a = await bounded(w.call("ask_person", {"person": item["who"], "question": item["question"]},
                                          kind="factory", timeout=60))
@@ -292,7 +308,17 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
                 a = {"error": str(e)[:300]}
             finally:
                 busy.discard(item["who"])
-            txt = answer_text(a) if not (isinstance(a, dict) and a.get("error")) else ""
+            took = loop.time() - t0
+            err = str(a.get("error")) if isinstance(a, dict) and a.get("error") else ""
+            limited = bool(err and RATE_LIMITED.search(err))
+            if limited:
+                serial(f"ask_person to {item['who']} was rate-limited ({err[:120]})")
+                if not item.get("retried"):
+                    done.discard(key)
+                    queue.insert(0, {**item, "retried": True})      # asked once more, serially
+            elif took > SLOW_S and cut["at"] is None:
+                serial(f"ask_person to {item['who']} took {took:.0f} s (over {SLOW_S:.0f} s)")
+            txt = answer_text(a) if not err else ""
             jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": item["who"], "topic": item["topic"],
                          "question": item["question"], "answer": a, "fields": item["fields"], "kind": item["kind"]})
             if txt:
@@ -317,7 +343,7 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
     if missing:
         n = f"no answer on: {', '.join(missing)} (the mold uses the stated default for each, with the reason)"
         jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "gap", "note": n})
-    summary = {"asked": asked, "planned": planned, "followups": n_follow, "routed": routed,
+    summary = {"serial_fallback": st["serial"], "asked": asked, "planned": planned, "followups": n_follow, "routed": routed,
                "policy_pages": len(pages), "cut": cut["at"] is not None, "unasked": len(unasked),
                "core_unanswered": missing}
     jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": "harness", "topic": "summary", **summary,

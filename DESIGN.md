@@ -21,7 +21,7 @@ function names are the places to check each statement; decisions D1-D17 with the
   2. the topics every desk needs: approval limit and channel, what goes to a person, cutoffs and time zone, refunds and credits, success measure, reports and where they go, errors and retries, duplicates, test mode, signature, and to every person "anything a new system usually gets wrong here?";
   3. each person's suggested questions.
 - **Follow-ups come next:** "ask X" sends the question to X; an amount at a limit, a time without a time zone, an unnamed channel, an exception or a number each get one follow-up.
-- **Budget:** at most 60 questions and 240 s (+30 s hard cut). Up to 3 questions are in flight, never two to one person. Unasked questions are logged.
+- **Budget:** at most 60 questions and 240 s (+30 s hard cut). Up to 3 questions are in flight, never two to one person. A rate-limit answer, or an answer slower than 15 s, drops discovery to one question at a time. Unasked questions are logged.
 - **Halden keeps its hand-tested question list** (`harness/discovery.py`, D17).
 - **Everything is logged** to `conversations/<run>.jsonl`.
 - **The mold** (`harness/mold.py`):

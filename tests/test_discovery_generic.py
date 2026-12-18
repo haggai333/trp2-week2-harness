@@ -115,3 +115,53 @@ async def test_every_answer_feeds_the_mold_with_a_source_and_unanswered_fields_s
     assert f["shop_timezone"]["value"] == "America/Chicago"
     sig = f["reply_signature"]
     assert sig["source"] == "DEFAULT" and re.search(r"asked on L\d+", sig["reason"]) and "no answer stated it" in sig["reason"]
+
+
+def _tracking(w, first_error=None, delay=0.02):
+    """ask_person wrapper: records how many questions are in flight after each answer; optional one-time error."""
+    from harness.mcpconn import ToolError
+    raw, state = w._raw_call, {"inflight": 0, "log": [], "errored": False}
+
+    async def call(kind, tool, args, timeout):
+        if tool != "ask_person":
+            return await raw(kind, tool, args, timeout)
+        state["inflight"] += 1
+        state["log"].append(state["inflight"])
+        try:
+            await asyncio.sleep(delay)
+            if first_error and not state["errored"]:
+                state["errored"] = (args["person"], args["question"])
+                raise ToolError(tool, {"error": first_error})
+            return await raw(kind, tool, args, timeout)
+        finally:
+            state["inflight"] -= 1
+    w._raw_call = call
+    return state
+
+
+async def test_a_rate_limit_drops_discovery_to_one_question_at_a_time(caplog):
+    w = FakeLarkspur()
+    w.retry_delays = []
+    st = _tracking(w, first_error="429 Too Many Requests: rate limit")
+    res = await D.run_generic_discovery(w, RUN, "order-1", BRIEF, deadline_s=60)
+    assert "rate-limited" in res["serial_fallback"] and "DISCOVERY SERIAL FALLBACK" in caplog.text
+    assert st["errored"] in asks(w)                                         # the refused question asked once more
+    retry = [r for r in conv_rows() if (r.get("persona_id"), r.get("question")) == st["errored"]]
+    assert len(retry) == 2 and "429" in str(retry[0]["answer"]) and "reply" in retry[1]["answer"]
+    assert max(st["log"][4:]) == 1                                          # serial once the in-flight ones finished
+    assert any(r["topic"] == "serial" for r in conv_rows())
+
+
+async def test_slow_answers_drop_discovery_to_one_at_a_time(monkeypatch):
+    monkeypatch.setattr(D, "SLOW_S", 0.05)
+    w = FakeLarkspur()
+    st = _tracking(w, delay=0.08)
+    res = await D.run_generic_discovery(w, RUN, "order-1", BRIEF, deadline_s=60)
+    assert "took" in res["serial_fallback"] and max(st["log"][4:]) == 1
+
+
+async def test_no_fallback_when_answers_are_quick():
+    w = FakeLarkspur()
+    st = _tracking(w)
+    res = await D.run_generic_discovery(w, RUN, "order-1", BRIEF, deadline_s=60)
+    assert res["serial_fallback"] is None and max(st["log"]) == D.PARALLEL
