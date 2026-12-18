@@ -122,6 +122,10 @@ teamchat@1.0.0: request_approval(amount, reason, channel, subject, idempotency_k
 * `harness/plan.py` `validate()`: allowed types only (reply, set_status, refund, credit, subscription_skip/pause/cancel/swap, orders_update_address, request_approval, hand_to_person); cited rule must be in the mold; ids must be this customer's; money a positive integer of cents and per order <= refundable; cutoff before for skip/swap/pause/address; world tool present with all required arguments; instruction-like customer text -> no effects. Any problem -> whole ticket to a person, problems in the note and in the delivery record (`plan_problems`).
 * Effects run in order, each once: idempotency key `<run>:<ticket>:<target>:<action>` (same on resend) + the money table. Above the limit: one `teamchat_request_approval` to the mold's channel, plan stored as pending; `approval.decided` runs it (`approval_generic`), duplicates change nothing.
 
+## schedule.packing_report and weekly_report (18 Dec)
+* `harness/packing.py`: `{"job": "packing_report", "week": "YYYY-Www"}` -> `kitchen_get_cutoffs(week)`, `orders_search(week)` (+ `orders_get` for orders without lines) -> boxes that ship (skipped/paused/cancelled/refunded left out) and totals per item -> `kitchen_file_packing_report` once per week (key `<run>:packing_report:<week>` + money table). Fields mapped onto the tool's own schema by type and name; a required field we cannot fill -> nothing filed, reason returned. A missing/invalid week is never guessed. Each filing -> `logs/packing_reports.jsonl` (with whether it was before the cutoff).
+* `schedule.weekly_report`: the daily summary over 7 days, same channel rule (D11), one post per week.
+
 ## Run scoping
 * product_id = `<client-name-slug>-{run_id[:8]}` for new products (17 Dec; was `halden-...`) (a change order uses the product_id it is given).
 * Orders keyed by (run_id, order_id); submits by (run_id, order_id); deliver results by (product's run_id, request_id); money keys start with run_id.

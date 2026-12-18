@@ -591,7 +591,8 @@ class App:
                 from .schedule import handle_schedule
                 res = await handle_schedule(w, kind, payload, product_id=pid, run_id=product.get("run_id") or run_id,
                                             virtual_now=args.get("virtual_now"),
-                                            shop=str(product.get("shop") or product.get("client") or ""))
+                                            shop=str(product.get("shop") or product.get("client") or ""),
+                                            store=self.store)
             else:
                 # unknown kinds: acknowledge safely, no money, no world calls; logged below
                 log.warning("UNKNOWN DELIVER KIND %s payload=%s", kind, str(payload)[:300])

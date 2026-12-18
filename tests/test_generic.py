@@ -150,3 +150,43 @@ async def test_app_uses_the_generic_engine_for_a_shop_without_a_hand_tested_one(
     p = a.store.get_product(pid)
     assert p["engine"] == "generic" and "larkspur-pantry" in p["engine_reason"]
     assert a.engine_for({"product_id": "halden-trail-x", "shop": "halden-trail"}) == "halden"
+
+
+# ------------------------------------------------------------------------------------------------ packing report
+async def test_packing_report_is_filed_once_even_when_the_delivery_is_resent():
+    a = App(Store(tempfile.mktemp(suffix=".db")))
+    pid = "larkspur-pantry-run-lark"
+    a.store.put_product(pid, {"product_id": pid, "run_id": RUN, "shop": "larkspur-pantry", "version": "1.0.0"})
+    w = FakeLarkspur()
+    a.worlds[pid] = w
+    args = {"product_id": pid, "kind": "schedule.packing_report", "virtual_now": "2026-12-21T02:00:00Z",
+            "payload": {"job": "packing_report", "week": "2026-W52"}}
+    r1 = await a.deliver({**args, "request_id": "pk-1"}, RUN)
+    r2 = await a.deliver({**args, "request_id": "pk-1"}, RUN)        # same request resent
+    r3 = await a.deliver({**args, "request_id": "pk-2"}, RUN)        # a second delivery for the same week
+    filed = w.called("kitchen_file_packing_report")
+    assert len(filed) == 1, filed
+    f = filed[0]
+    assert f["week"] == "2026-W52" and f["total_boxes"] == 2 and f["idempotency_key"] == f"{RUN}:packing_report:2026-W52"
+    assert {i["sku"]: i["qty"] for i in f["items"]} == {"BOX-VEG": 3, "BREAD": 1}      # O3 was skipped
+    assert r1["status"] == "handled" and r2 == r1 and "already filed" in r3["summary"]
+    assert not w.called("payments_refund") and not w.called("payments_issue_credit")
+
+
+async def test_packing_report_without_a_week_or_with_an_unfillable_schema_files_nothing():
+    from harness.packing import packing_report
+    w, s = FakeLarkspur(), store()
+    r = await packing_report(w, s, {"job": "packing_report"}, product_id="p", run_id=RUN, virtual_now=None)
+    assert "never guessed" in r["summary"] and not w.called("kitchen_file_packing_report")
+    w.tools["app"]["kitchen_file_packing_report"]["inputSchema"]["required"].append("chef_signature")
+    w.tools["app"]["kitchen_file_packing_report"]["inputSchema"]["properties"]["chef_signature"] = {"type": "string"}
+    r = await packing_report(w, s, {"week": "2026-W52"}, product_id="p", run_id=RUN, virtual_now=None)
+    assert "NOT filed" in r["summary"] and "chef_signature" in r["summary"]
+    assert not w.called("kitchen_file_packing_report")
+
+
+async def test_weekly_report_counts_seven_days():
+    from harness import schedule
+    from datetime import timedelta
+    text, f = schedule.daily_summary_text("no-such-run", "2026-12-21T00:00:00Z", "Larkspur", timedelta(days=7))
+    assert f["window"] == "168 h to 2026-12-21T00:00:00Z" and f["tickets"] == 0
