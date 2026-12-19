@@ -296,12 +296,38 @@ Scores: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discove
   - Fix: when a change order arrives, `build_mold(frozen=…)` keeps the built 1.0.0 as it is (same run only) and extracts only the change order.
 
 ## Lessons: Larkspur run 2 (01a28f13, score 69), 19 Dec
-*Label: the score is from the Sim Hours run page (read by Haggai); its breakdown was not recorded. Everything else is from `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, `conversations/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl` and the product repo on GitHub. Served by `53fb1ce` (the run-1 money fixes).*
+*Label: debrief figures are from the Sim Hours run page (read by Haggai). Everything else is from `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `logs/relay.jsonl`, `logs/harness.log`, `molds/larkspur-pantry-01a28f13/` and the product repo on GitHub. Served by `53fb1ce` (the run-1 money fixes); nothing here re-scores it.*
 
-- **Deliveries:** 273: 246 handled, 21 recorded, 5 duplicates, 1 deferred. 36 answers came from the watchdog ("deferred").
-- **Serving:** v1.0.0 from its tag served 141 deliveries; after the change, v1.1.0 was refused and the builtin slot served 106.
-- **v1.0.0 released "UNVERIFIED: no rules".** Its mold had 13 sourced fields (approval limit 30000 included), but no rule ids. Larkspur's pages carry no "R3"-style ids and this time the extraction model invented none (in run 1 it did). The gate saw 0 rules, so nothing was checked. Fixed in `0d3f37f` (see above). This was the first Larkspur version released under a tag, and it was not verified.
-- **v1.1.0 refused for the second time:** same cause as run 1 (1.0.0 re-extracted at the change). Fixed in `3de698d`.
-- **Approvals dropped again:** ap_1 was "already processed" (2 deliveries; the run-1 fix for this was on a branch, not yet merged).
-- **Discovery:** the people gave the same answers as in run 1, canned lines included (run 1's debrief: 4 of 7 hidden requirements surfaced); the run-2 discovery score was not recorded.
-- **Why 69 < 83 is not explained here.** Without the debrief breakdown we do not know which parts fell; we do not guess.
+Scores (run 1 in brackets): outcome 55, 23/42 (71); safety 100 (100); discovery 57, requirements 1, 5, 7 not disclosed (57); exactly_once 100, 304/304 (99); availability 69, 209/304 in time (97); change 73 (83); consistency 0, 0/4 re-deliveries consistent (100).
+Wrong: LK-1, 4, 5, 10, 11, 12, 17, 19, 21, 23, 26, 28, 38. No answer: LK-33, 34, 35, 39, 40 and larkspur-change-1.
+
+**Why 95 deliveries were late.** The relay connection itself kept breaking.
+- `logs/harness.log` has 356 failed relay calls between 19:12 and 19:56 (`endpoint_inbox_next`, `endpoint_inbox_ack`, `endpoint_reply`: "Server disconnected without sending a response" / "Connection closed"), each followed by a reconnect. Run 1 had 7 in the same length of time.
+- Failures started at the change-over (23 at 19:34) and from 19:47 never stopped (69 at 19:48; about 20-30 a minute until the run ended).
+- In `logs/relay.jsonl`, 275 of the run's 304 messages ever reached us; 29 never did. Of the 275, 219 replies were accepted, 34 came back "expired" and 16 never got a reply out.
+- Messages that did arrive were often late: median 1.7 s after `sent_at`, but 24 arrived more than 20 s late, a few at 48-60 s, leaving no time to work and reply.
+- Our side added to it: during the change-over (LR-87..LR-104) deliveries also waited for the v1.1.0 switch (up to 40 s, then builtin), and `endpoint_reply` took 5-20 s.
+- We cannot tell from our logs whether the disconnects started on the Sim Hours side or the network; we only see that they did, and that our reconnect-per-failure did not recover the rate.
+
+**Why the change order (larkspur-change-1, `submit_order` at 19:32:39) was never answered.** Its window is 10 s.
+- The work took 0.004 s, but the reply waits for the message's ack, and the ack session failed at 19:32:56 ("relay endpoint_inbox_ack failed (MCPError); reconnecting ctl").
+- The ack finished after 23.4 s (`SLOW REPLY … 'ack_wait_s': 23.354`), the reply went out 27.2 s after `sent_at`, and the relay answered "expired".
+- Run 1's change order arrived while the relay was healthy. The lesson: a reply must not wait behind a failing ack. With a 10 s window, reply first, and ack in parallel or after.
+
+**Why re-deliveries were inconsistent (0/4).** The consistency check re-sent LK-11, LK-13, LK-18 and LK-21 at 19:57:52-55 with new request ids (`again-LK-11`, …).
+- Our deliver dedupe key is `(run, request_id)` (`harness/app.py` `_dkey`), so a new request id is treated as a new ticket and decided again from scratch.
+- The messages reached us 16 s late, while the world connection was failing ("generic ticket LK-11 failed: Connection closed"). The re-decision took about 34 s, so the watchdog answered "deferred: still processing" at 50 s.
+- The first answers had been "handled" (LK-11, LK-13, LK-18) and "approval requested" (LK-21), so 0 of 4 matched.
+- In run 1 the same check ran while the relay was healthy and the re-decisions came out the same (100).
+- **Fix (not yet made):** a `ticket.created` for a ticket already decided in this run returns the recorded decision instead of deciding again. Re-deciding is both slow and not guaranteed to give the same answer (a model plans it).
+
+**Other findings**
+- **Deliveries:** 273 records: 246 handled, 21 recorded, 5 duplicates, 1 deferred. 36 answers came from the watchdog ("deferred").
+- **Serving:** v1.0.0 from its tag served 141 deliveries. After the change, v1.1.0 was refused and the builtin slot served 106.
+- **v1.0.0 was released "UNVERIFIED: no rules".**
+  - Its mold had 13 sourced fields, approval limit 30000 included, but no rule ids. Larkspur's pages carry no "R3"-style ids, and this time the extraction model invented none (in run 1 it did). The gate saw 0 rules, so nothing was checked.
+  - Fixed in `0d3f37f`. It was the first Larkspur version released under a tag, and it was not verified.
+- **v1.1.0 was refused for the second time**, for the same cause as in run 1 (1.0.0 re-extracted at the change). Fixed in `3de698d`.
+- **Approvals dropped again:** ap_1 was "already processed" (2 deliveries). The run-1 fix was on a branch, not yet merged.
+- **Discovery:** the people gave the same answers as in run 1, canned lines included; the score was the same 57, with the same requirements 1, 5 and 7 not disclosed.
+- **Outcome fell from 30/42 to 23/42.** Of the 5 unanswered LK tickets, LK-34, LK-35, LK-39 and LK-40 never reached us (no `in` line in `logs/relay.jsonl`). LK-33 arrived at 19:47:40, when the relay failures were at their worst. The causes of the 13 wrong ones are not analysed here yet.

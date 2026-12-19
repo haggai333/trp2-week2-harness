@@ -27,7 +27,7 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 | run | score (Sim Hours run page) | served by | harness commit at start | evidence |
 |---|---|---|---|---|
 | 1 `01a28ee5` | 83: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discovery 57, safety 100 | builtin slot only (no version released) | `71e42e6` | `deliveries/01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.jsonl`, `molds/larkspur-pantry-01a28ee5/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
-| 2 `01a28f13` | 69 (breakdown not recorded here) | v1.0.0 from its tag for 141 deliveries, then builtin 1.1.0 | `53fb1ce` | `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
+| 2 `01a28f13` | 69: outcome 55 (23/42), exactly_once 100, availability 69, change 73, discovery 57, safety 100, consistency 0 | v1.0.0 from its tag for 141 deliveries, then builtin 1.1.0 | `53fb1ce` | `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
 
 What changed between the runs and why: [DESIGN.md](DESIGN.md#larkspur-runs-1-and-2-what-changed-and-why).
 
