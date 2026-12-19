@@ -54,8 +54,10 @@ function names are the places to check each statement; decisions D1-D17 with the
   - Halden's tickets use deterministic rules (`harness/rules.py`); a model only classifies the customer's intent.
   - Any other shop uses the generic engine. A model proposes a plan from a fixed list of actions, each citing a mold rule, and `plan.validate()` checks it before anything runs:
     - the order or subscription belongs to this customer;
-    - money is whole cents and no more than paid minus refunded;
-    - above the mold's approval limit, one approval request first;
+    - money is whole cents, names one order line, and is no more than that line's price x quantity minus what was already paid out on it (and no more than paid minus refunded on the order);
+    - no order lines, a fee line, a customer asking for the whole box or saying it never arrived: a person (amounts a customer names are claims, not facts);
+    - the same line already has money on an earlier ticket: the ticket is merged into that one and nothing is paid; money keys are order + line + action;
+    - above the mold's approval limit ("or more": at the limit too), one approval request first;
     - cutoffs are compared with the virtual time in the shop's time zone (Larkspur: Europe/Dublin, from config);
     - the tool exists and its required arguments are present;
     - customer text that looks like instructions blocks every action with an effect.

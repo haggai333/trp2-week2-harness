@@ -105,7 +105,8 @@ async def gather(w, ticket_id: str, now: datetime, tz) -> dict:
             (o or {}).get("delivery_date") or (o or {}).get("delivers_on") or (o or {}).get("delivered_on"))
         cut = (o or {}).get("cutoff") or (o or {}).get("cutoff_at") or (o or {}).get("editable_until")
         orders[oid] = {"customer_id": _cust(o or {}) or cust, "paid_cents": paid, "refunded_or_credited_cents": done,
-                       "refundable_cents": left, "week": week, "cutoff": _tzd(cut, tz)}
+                       "refundable_cents": left, "week": week, "cutoff": _tzd(cut, tz),
+                       "lines": P.order_lines(o or {})}
         raw_orders[oid] = o
     subs, raw_subs = {}, {}
     sid = tk.get("subscription_id") or next((o.get("subscription_id") for o in raw_orders.values()
@@ -139,10 +140,43 @@ def facts_view(f: dict, tz) -> dict:
     return {"now": now.astimezone(tz).isoformat() if tz else now.isoformat(),
             "ticket": f["ticket"], "customer_id": f["customer_id"],
             "orders": {oid: {**(f["raw_orders"].get(oid) or {}), "_money": {
-                k: v for k, v in o.items() if k in ("paid_cents", "refunded_or_credited_cents", "refundable_cents")}}
+                k: v for k, v in o.items() if k in ("paid_cents", "refunded_or_credited_cents", "refundable_cents")},
+                "_lines": [{k: v for k, v in ln.items() if k != "paid_out_cents"} for ln in o.get("lines") or []]
+                or "NO LINES: no item prices; any refund or credit goes to a person"}
                 for oid, o in f["orders"].items()},
             "subscriptions": f["raw_subscriptions"],
             "cutoffs": {w: {"cutoff": c.isoformat(), "open": now < c} for w, c in sorted(f["cutoffs"].items())}}
+
+
+def add_claims(f: dict, store) -> None:
+    """Money our earlier tickets asked for (pending approval) or paid, per order line: the duplicate check's facts.
+    claims {"<order>:<line>": {ticket_id: cents}} (rejected ones left out); paid_by_us {order: cents paid}."""
+    claims, paid = {}, {}
+    for oid in f.get("orders") or {}:
+        rows = store.claims_for_order(oid) if hasattr(store, "claims_for_order") else []
+        for target, tid, cents, state in rows:
+            if state == "rejected":
+                continue
+            claims.setdefault(target, {})[tid] = int(cents)
+            if state == "done":
+                paid[oid] = paid.get(oid, 0) + int(cents)
+    f["claims"], f["paid_by_us"] = claims, paid
+
+
+async def merge_duplicate(w, run_id: str, ticket_id: str, c) -> None:
+    """A second ticket about money an earlier ticket already has: merge it into that ticket when the world has a merge
+    tool, else a note; reply once; nothing is paid."""
+    merged = False
+    if w.resolve("app", "merge"):
+        try:
+            await w.call("merge", {"ticket_id": ticket_id, "into_ticket_id": c.duplicate_of,
+                                   "idempotency_key": key(run_id, ticket_id, "merge", c.duplicate_of)})
+            merged = True
+        except Exception as e:  # noqa: BLE001  the reply and note still go out; still nothing paid
+            log.warning("merge %s -> %s failed: %s", ticket_id, c.duplicate_of, e)
+    await finish(w, run_id, ticket_id, c.reply, c.status,
+                 f"Duplicate of {c.duplicate_of} ({'merged' if merged else 'not merged: no merge tool'}); "
+                 f"nothing paid on this ticket.", "duplicate")
 
 
 # ------------------------------------------------------------------------------------------------ run
@@ -164,6 +198,8 @@ async def run_effects(w, store, acts: list[Act], ticket_id: str, run_id: str) ->
             continue
         res = await w.call(LOGICAL[a.type], {**a.args, "idempotency_key": k})
         store.money_record(k, "done", res)
+        if a.type in MONEY and hasattr(store, "claim_line"):
+            store.claim_line(a.target, ticket_id, a.amount_cents, "done")
         done.append({"type": a.type, "key": k, "amount_cents": a.amount_cents})
     return done
 
@@ -178,6 +214,7 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
         ctx["schemas"] = {lg: w.schema("app", lg) for lg in set(LOGICAL.values())}
         now = parse_aware(virtual_now) or datetime.now(timezone.utc)
         f = await gather(w, ticket_id, now, ctx["tz"])
+        add_claims(f, store)
         tools_view = {t: {"tool": s[0], "properties": sorted(((s[1] or {}).get("properties") or {})),
                           "required": (s[1] or {}).get("required") or []}
                       for t, s in ctx["schemas"].items() if s[0]}
@@ -195,6 +232,10 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
                     plan_actions=[a.type for a in c.actions])
         if c.problems:
             log.warning("PLAN REJECTED %s: %s", ticket_id, c.problems)
+        if c.duplicate_of:
+            await merge_duplicate(w, run_id, ticket_id, c)
+            return {"status": "handled", **info, "ticket_status": "solved", "duplicate_of": c.duplicate_of,
+                    "amount_cents": 0, "summary": f"{ticket_id}: duplicate of {c.duplicate_of}; merged, nothing paid."}
         if c.hand_to_person:
             await finish(w, run_id, ticket_id, c.reply, "with_person",
                          "Generic desk: handed to a person. " + "; ".join(c.problems)[:1500], "person")
@@ -209,6 +250,9 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
                                                            for a in c.actions if a.type in MONEY)
                            + f" - above the {ctx['approval_limit_cents']} cent limit."})
             approval_id = str(find_key(res, "approval_id") or find_key(res, "id") or akey)
+            for a in c.actions:
+                if a.type in MONEY and hasattr(store, "claim_line"):
+                    store.claim_line(a.target, ticket_id, a.amount_cents, "pending")
             store.put_pending(approval_id, ticket_id, {
                 "engine": "generic", "ticket_id": ticket_id, "product_id": product.get("product_id"), "run_id": run_id,
                 "acts": [a.as_dict() for a in c.actions], "approved_reply": c.reply, "status": c.status,
@@ -249,5 +293,8 @@ async def approval_generic(w, store, aid: str, p: dict, decision: str, by) -> di
     await finish(w, run_id, tid, reply, "with_person", f"Approval {aid} {decision or 'not approved'} by {by}; nothing paid.",
                  "rejected")
     store.set_pending_state(aid, "rejected")
+    for a in p.get("acts") or []:
+        if a.get("type") in MONEY and hasattr(store, "claim_line"):
+            store.claim_line(a.get("target") or "", tid, a.get("amount_cents") or 0, "rejected")
     return {"status": "handled", "summary": f"{tid}: approval {decision}; nothing paid; with a person",
             "ticket_id": tid, "amount_cents": 0}

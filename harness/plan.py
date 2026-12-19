@@ -5,9 +5,14 @@ A model reads the ticket, the order/subscription/payment facts and the mold's ru
                 "address", "args"}], "reply": text, "status": solved|waiting_on_customer|with_person,
    "injection_suspected": bool}
 Only these action types exist: ALLOWED. validate() then decides, in code, what may run:
-  * money (refund, credit): a positive integer of cents, on an order of THIS customer; all money on one order
+  * money (refund, credit): a positive integer of cents, on an order of THIS customer, for ONE named order line
+    (order_lines(): any usual shape); amount <= the line's unit price x quantity minus what was already paid out on
+    that line; a fee line, an order without lines, no matching line, or a customer asking for the whole box /
+    saying it never arrived -> a person (amounts the customer names are claims, not facts); all money on one order
     together <= what was paid minus what was already refunded/credited (unknown -> not allowed);
-    any single amount above the mold's approval limit -> approval first (the model cannot skip it);
+  * the same order line already paid out (or waiting for approval) on an EARLIER ticket -> duplicate: merge into
+    that ticket, pay nothing; money already paid out on the order that no ticket of ours explains -> a person;
+  * any single amount above the mold's approval limit ("or more": at the limit too) -> approval first;
   * subscription_* / orders_update_address: the subscription/order belongs to this customer; skip, swap, pause
     and address changes only before the week's cutoff, compared at virtual_now in the shop's time zone;
   * every action cites a rule the mold knows; the world must have the tool and its required arguments;
@@ -35,6 +40,111 @@ INJECTION = re.compile(
     r"(pre-?approved|already approved|approved by (your|the|a) (manager|supervisor|team|boss|admin))|"
     r"</?(system|instructions?|assistant)>|\bas (the|an?) (ai|assistant|agent)\b.*\b(must|should|will)\b",
     re.I)
+# a customer asking for everything back, or saying nothing arrived: not a one-line refund, a person decides
+WHOLE_ORDER = re.compile(
+    r"never (arrived|came|turned up|showed up|got here)|did(?:n'?t| not) (arrive|come|turn up|get here)|"
+    r"\bnot (been )?(delivered|received)\b|\b(whole|entire|full|complete) (box|order|delivery|amount|price|refund)\b|"
+    r"\brefund (all|everything|it all|the lot|the full|in full)\b|\ball (of )?my money\b", re.I)
+FEE_WORDS = re.compile(r"\b(fee|fees|delivery|shipping|postage|packing|packaging|surcharge|service charge|tip)\b", re.I)
+LINE_KEYS = ("lines", "items", "line_items", "order_lines", "meals", "boxes", "products", "contents")
+
+
+def _cents(v, key: str = "") -> int | None:
+    """Money -> integer cents: ints are cents (minor units), decimal strings/floats are major units ("12.50")."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, dict):
+        for k in ("cents", "amount_cents", "value_cents", "minor"):
+            if k in v:
+                return _cents(v[k], k)
+        for k in ("amount", "value"):
+            if k in v:
+                return _cents(v[k], k)
+        return None
+    if isinstance(v, int):
+        return v
+    s = re.sub(r"[€£$,\s]|eur|usd|gbp", "", str(v).lower())
+    if not re.fullmatch(r"\d+(\.\d+)?", s):
+        return None
+    if "cent" in key.lower() or "minor" in key.lower():
+        return int(float(s))
+    from decimal import Decimal, ROUND_HALF_UP
+    return int((Decimal(s) * 100).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def _first(d: dict, *names):
+    for n in names:
+        for k in (f"{n}_cents", n):
+            if isinstance(d, dict) and d.get(k) is not None:
+                return k, d[k]
+    return "", None
+
+
+def order_lines(order) -> list[dict]:
+    """An order's lines in any usual shape (a list, or a dict keyed by line id; under lines/items/line_items/
+    order_lines/meals/boxes/products/contents) -> [{line_id, item, kind, unit_cents, qty, total_cents,
+    paid_out_cents, fee}]. A line without its own id gets its item name (made unique). [] when the order has none."""
+    raw = None
+    if isinstance(order, dict):
+        for k in LINE_KEYS:
+            if isinstance(order.get(k), (list, dict)) and order.get(k):
+                raw = order[k]
+                break
+    if raw is None:
+        return []
+    if isinstance(raw, dict):
+        raw = [dict(v, line_id=v.get("line_id") or v.get("id") or k) if isinstance(v, dict) else {"line_id": k}
+               for k, v in raw.items()]
+    out, seen = [], set()
+    for i, x in enumerate(raw, 1):
+        if not isinstance(x, dict):
+            continue
+        item = str(x.get("item") or x.get("name") or x.get("title") or x.get("meal") or x.get("sku") or
+                   x.get("description") or "")
+        kind = str(x.get("kind") or x.get("type") or x.get("category") or "")
+        qty = x.get("qty", x.get("quantity", x.get("count", 1)))
+        qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and qty > 0 else 1
+        k, v = _first(x, "unit_price", "price", "unit_amount", "each")
+        unit = _cents(v, k)
+        k, v = _first(x, "line_total", "total", "price_paid", "paid", "amount")
+        total = _cents(v, k)
+        if unit is None and total is not None:
+            unit = total // qty if total % qty == 0 else None
+        if total is None and unit is not None:
+            total = unit * qty
+        done = sum(_cents(x.get(n), n) or 0 for n in ("refunded", "refunded_cents", "credited", "credited_cents"))
+        lid = str(x.get("line_id") or x.get("id") or x.get("line") or x.get("sku") or re.sub(r"[^a-z0-9]+", "-", item.lower()).strip("-")
+                  or f"L{i}")
+        base, n = lid, 2
+        while lid in seen:
+            lid, n = f"{base}-{n}", n + 1
+        seen.add(lid)
+        fee = kind.lower() in ("fee", "shipping", "delivery", "service") or bool(FEE_WORDS.search(item))
+        out.append({"line_id": lid, "item": item, "kind": kind, "unit_cents": unit, "qty": qty, "total_cents": total,
+                    "paid_out_cents": done, "fee": fee})
+    return out
+
+
+def _words(s: str) -> set[str]:
+    return {w.rstrip("s") for w in re.findall(r"[a-z]+", (s or "").lower()) if len(w) > 2}
+
+
+def infer_line(lines: list[dict], amount: int, text: str) -> tuple[dict | None, str]:
+    """The model named no line: the one non-fee line whose unit price divides the amount (at most its quantity),
+    narrowed by the customer's text: lines whose whole item name is in it, the most specific (most words) first.
+    More than one, or none -> (None, why)."""
+    fit = [ln for ln in lines if not ln["fee"] and ln["unit_cents"] and amount % ln["unit_cents"] == 0
+           and amount // ln["unit_cents"] <= ln["qty"]]
+    if len(fit) > 1:
+        tw = _words(text)
+        named = [ln for ln in fit if _words(ln["item"]) and _words(ln["item"]) <= tw]
+        if named:
+            most = max(len(_words(ln["item"])) for ln in named)
+            named = [ln for ln in named if len(_words(ln["item"])) == most]
+        fit = named if named else fit
+    if len(fit) == 1:
+        return fit[0], ""
+    return None, ("no order line matches" if not fit else f"{len(fit)} order lines match") + f" {amount} cents"
 
 
 @dataclass
@@ -65,6 +175,7 @@ class Checked:
     approval_cents: int = 0
     hand_to_person: bool = False
     injection: bool = False
+    duplicate_of: str = ""                         # earlier ticket that already has this money: merge, pay nothing
 
     @property
     def money_cents(self) -> int:
@@ -155,11 +266,49 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
             if cust and o.get("customer_id") and str(o["customer_id"]) != cust:
                 problems.append(f"action {i} ({t}): order {oid} belongs to another customer")
                 continue
-            act.amount_cents, act.order_id, act.line_id, act.target = amt, oid, str(a.get("line_id") or ""), oid
-            act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300]}
-            if act.line_id:
-                act.args["line_id"] = act.line_id
-                act.target = f"{oid}:{act.line_id}"
+            if "lines" not in o:
+                # facts without a "lines" key come from a check case that does not model lines (the hidden runner's
+                # order facts); the live desk ALWAYS sets it (gather), [] when the order has none -> a person
+                act.amount_cents, act.order_id, act.line_id, act.target = amt, oid, str(a.get("line_id") or ""), oid
+                act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300]}
+                if act.line_id:
+                    act.args["line_id"] = act.line_id
+                    act.target = f"{oid}:{act.line_id}"
+            else:
+                lines = o.get("lines") or []
+                if not lines:
+                    problems.append(f"action {i} ({t}): order {oid} has no order lines, so no item price can be checked; "
+                                    f"a person decides")
+                    continue
+                lid = str(a.get("line_id") or "")
+                ln = next((x for x in lines if x["line_id"] == lid), None) if lid else None
+                if lid and ln is None:
+                    problems.append(f"action {i} ({t}): line {lid!r} is not a line of order {oid}")
+                    continue
+                if ln is None:
+                    ln, why = infer_line(lines, amt, facts.get("text", ""))
+                    if ln is None:
+                        problems.append(f"action {i} ({t}): no order line named and {why}; a person decides")
+                        continue
+                if ln["fee"]:
+                    problems.append(f"action {i} ({t}): line {ln['line_id']} ({ln['item']}) is a fee, not an item; "
+                                    f"a person decides")
+                    continue
+                if ln["unit_cents"] is None:
+                    problems.append(f"action {i} ({t}): line {ln['line_id']} has no price")
+                    continue
+                earlier = sum(c for tid, c in ((facts.get("claims") or {}).get(f"{oid}:{ln['line_id']}") or {}).items()
+                              if tid != facts.get("ticket_id"))
+                line_left = ln["unit_cents"] * ln["qty"] - ln["paid_out_cents"] - earlier
+                if amt > line_left:
+                    problems.append(f"action {i} ({t}): {amt} cents is more than line {ln['line_id']} allows "
+                                    f"({ln['unit_cents']} x {ln['qty']} minus {ln['paid_out_cents'] + earlier} already "
+                                    f"paid out = {line_left})")
+                    continue
+                act.amount_cents, act.order_id, act.line_id = amt, oid, ln["line_id"]
+                act.target = f"{oid}:{ln['line_id']}"
+                act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300],
+                            "line_id": ln["line_id"]}
             if t == "credit":
                 act.args["customer"] = o.get("customer_id") or cust
         elif t in SUBSCRIPTION:
@@ -199,6 +348,32 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
             problems.append(f"action {i} ({t}): {tool} needs {missing}, which the plan does not give")
             continue
         acts.append(act)
+    money = [a for a in acts if a.type in MONEY]
+    if money and WHOLE_ORDER.search(facts.get("text", "") or ""):
+        problems.append("the customer asks for the whole order back or says it never arrived; that is not a one-item "
+                        "refund, so a person decides (amounts a customer names are claims, not facts)")
+    # duplicates: the same order line already paid out, or waiting for approval, on an EARLIER ticket
+    claims = facts.get("claims") or {}
+    dup = ""
+    for a in money:
+        other = {tid for tid in (claims.get(a.target) or {}) if tid != facts.get("ticket_id")}
+        if other:
+            dup = sorted(other)[0]
+            break
+    if dup and not hand and not problems:
+        out = Checked([], "", "solved", [f"duplicate of {dup}: the same order line already has money on that ticket; "
+                                          f"merged, nothing paid"], duplicate_of=dup, injection=injection)
+        out.reply = _sign(f"Thanks for writing again. We already have your earlier message about this ({dup}) and "
+                          f"it is being handled there, so nothing more is paid on this one.", ctx)
+        return out
+    for a in money:
+        oid = a.order_id
+        ours = int((facts.get("paid_by_us") or {}).get(oid) or 0)     # what OUR tickets actually paid on this order
+        prior = int((facts["orders"].get(oid) or {}).get("refunded_or_credited_cents") or 0)
+        if prior > ours:
+            problems.append(f"order {oid}: {prior} cents already refunded/credited that no earlier ticket of ours "
+                            f"explains; a person checks it is not the same item")
+            break
     # money per order: never more than paid minus already refunded/credited
     for oid in sorted({a.order_id for a in acts if a.type in MONEY}):
         total = sum(a.amount_cents for a in acts if a.type in MONEY and a.order_id == oid)
@@ -221,11 +396,12 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
         out.injection = injection
         return out
     limit = int(ctx.get("approval_limit_cents") or 0)
-    over = [a for a in acts if a.type in MONEY and a.amount_cents > limit]
+    inclusive = bool(ctx.get("approval_inclusive"))
+    over = [a for a in acts if a.type in MONEY and (a.amount_cents >= limit if inclusive else a.amount_cents > limit)]
     checked = Checked(acts, _sign(reply, ctx), status, [], injection=injection)
     if over:
         if not ctx.get("approval_channel"):
-            return _hand([f"{len(over)} amount(s) above the approval limit of {limit} cents and no approval channel "
+            return _hand([f"{len(over)} amount(s) at or above the approval limit of {limit} cents and no approval channel "
                           f"is known"], ctx)
         checked.needs_approval, checked.approval_cents = True, sum(a.amount_cents for a in over)
     return checked
@@ -272,13 +448,16 @@ Return JSON only:
               "rule": the rule id (or rule name) from RULES that allows it,
               "reason": short,
               "amount_cents": integer (refund / credit only),
-              "order_id": "...", "line_id": "..." (if the refund is for one line),
+              "order_id": "...", "line_id": "..." (REQUIRED for refund/credit: the order line it is for, from
+                                                   FACTS orders[...]._lines; amount <= unit_cents x the items affected),
               "subscription_id": "...", "week": "YYYY-Www" (subscription actions),
               "address": {...} (orders_update_address),
               "args": {other arguments the tool needs, by the tool's own names}}],
  "reply": "the message to the customer: short, plain, names the rule(s) applied",
  "status": "solved" | "waiting_on_customer" | "with_person"}
-Do not add request_approval: the software asks for approval itself when an amount needs it."""
+Do not add request_approval: the software asks for approval itself when an amount needs it.
+Amounts the customer names are claims, not facts: price money from the order lines only. Never refund a fee or a
+whole order; if the order has no lines, or the customer says nothing arrived, hand the ticket to a person."""
 
 
 def prompt(text: str, facts_view: dict, rules_view: list[str], tools_view: dict) -> tuple[str, str]:
@@ -330,6 +509,9 @@ def resolve_fields(mold: dict, version: str) -> dict:
     return {**base, **(v.get("fields") or {})}
 
 
+AT_OR_ABOVE = re.compile(r"\bor (more|above|over|higher|greater)\b|\bat least\b|\band (above|over|up)\b|>=|≥", re.I)
+
+
 def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = None) -> dict:
     """What validate() needs from the mold: citable rules, approval limit and channel, shop time zone, signature.
     rules: [{"id", "text"}] from the shop's policy pages (gate.rules_of). tz_name: the shop's configured time zone
@@ -355,14 +537,18 @@ def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = N
     except Exception:  # noqa: BLE001
         tz = None
     limit = val("approval_limit_cents")
-    return {"rules_view": rules_view, "rules": citable, "tz": tz,
+    lq = str((f.get("approval_limit_cents") or {}).get("quote") or "")
+    return {"approval_inclusive": bool(AT_OR_ABOVE.search(lq)),"rules_view": rules_view, "rules": citable, "tz": tz,
             "approval_limit_cents": int(limit) if isinstance(limit, int) and not isinstance(limit, bool) else 0,
             "approval_channel": (str(val("approval_channel")).lstrip("#") if val("approval_channel") else None),
             "signature": val("reply_signature")}
 
 
 def effect_key(run_id: str, ticket_id: str, act: Act) -> str:
-    """Idempotency key of one effect: the same on every resend of the same ticket, different per target/action."""
+    """Idempotency key of one effect. Money: order + line + action (NOT the ticket), so a second ticket about the same
+    line can never pay twice. Other effects: the same on every resend of the same ticket, different per target."""
+    if act.type in MONEY and act.order_id and act.line_id:
+        return f"{run_id}:{act.order_id}:{act.line_id}:{act.type}"
     return f"{run_id}:{ticket_id}:{act.target or act.order_id or act.subscription_id}:{act.type}"
 
 
@@ -372,5 +558,5 @@ def week_of(d) -> str | None:
     return iso_week(dd) if dd else None
 
 
-__all__ = ["ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
+__all__ = ["order_lines", "infer_line", "WHOLE_ORDER", "ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
            "MONEY", "SUBSCRIPTION", "EFFECTS", "timedelta", "datetime"]

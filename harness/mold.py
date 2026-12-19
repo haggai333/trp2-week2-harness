@@ -201,6 +201,26 @@ class Sources:
 _WORDS = re.compile(r"[a-z0-9]+")
 
 
+_CUR_PRE = r"(?:[$€£]|(?:us|eur|usd|gbp)\s?)"
+_CUR_POST = r"(?:\s?(?:dollars?|euros?|eur|usd|pounds?|gbp|quid|bucks?))"
+_AMT = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?"
+_MONEY_RE = re.compile(rf"{_CUR_PRE}\s?{_AMT}|{_AMT}{_CUR_POST}\b|{_AMT}\s?(?:cents?|c|p|pence)\b", re.I)
+
+
+def money_in_quote(quote: str) -> set[int]:
+    """Every money amount written in a quote, in cents: "€300.00" / "300 euro" / "$1,200.50" / "EUR 50" / "75 cents".
+    A bare number with no currency is not money. A rule's cents value must be one of these to be accepted."""
+    out = set()
+    for m in _MONEY_RE.finditer(quote or ""):
+        g = m.groups()
+        if g[0] is not None or g[2] is not None:             # currency before or after: major units
+            whole, frac = (g[0], g[1]) if g[0] is not None else (g[2], g[3])
+            out.add(int(whole.replace(",", "")) * 100 + int((frac or "0").ljust(2, "0")))
+        elif g[4] is not None:                               # "75 cents": minor units
+            out.add(int(g[4].replace(",", "")))
+    return out
+
+
 def value_supported(name: str, value, quote: str) -> bool:
     """A model may not invent a value: numbers must be in the quote, most words of a text value too."""
     q = _norm(quote)
@@ -209,9 +229,7 @@ def value_supported(name: str, value, quote: str) -> bool:
     if isinstance(value, (int, float)):
         v = float(value)
         if name.endswith("_cents"):
-            d = v / 100
-            forms = {f"${d:g}", f"${d:.2f}", f"$ {d:g}", f"{d:g} dollar", f"${int(d):,}"}
-            return any(f.lower() in q for f in forms)
+            return int(round(v)) in money_in_quote(quote)
         nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", q.replace(",", ""))]
         if v in nums:
             return True

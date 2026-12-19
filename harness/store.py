@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS delivers(request_id TEXT PRIMARY KEY, result TEXT, cr
 CREATE TABLE IF NOT EXISTS money(idem_key TEXT PRIMARY KEY, status TEXT, result TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS pending(approval_id TEXT PRIMARY KEY, ticket_id TEXT, data TEXT, state TEXT);
 CREATE TABLE IF NOT EXISTS seen(id TEXT PRIMARY KEY, created REAL);
+CREATE TABLE IF NOT EXISTS claims(target TEXT, ticket_id TEXT, cents INTEGER, state TEXT, created REAL,
+                                  PRIMARY KEY(target, ticket_id));
 CREATE TABLE IF NOT EXISTS replies(message_id TEXT PRIMARY KEY, output TEXT, created REAL);
 """
 
@@ -84,6 +86,17 @@ class Store:
 
     def set_pending_state(self, approval_id, state):
         self._put("UPDATE pending SET state=? WHERE approval_id=?", state, approval_id)
+
+    # --- money claims per order line (generic engine): who asked for / paid money on "<order_id>:<line_id>"
+    def claim_line(self, target, ticket_id, cents, state):
+        """state: pending (approval asked) | done (paid) | rejected. A rejected claim no longer blocks a later ticket."""
+        self._put("INSERT OR REPLACE INTO claims VALUES(?,?,?,?,?)", target, ticket_id, int(cents), state, time.time())
+
+    def claims_for_order(self, order_id) -> list[tuple[str, str, int, str]]:
+        with self.lock:
+            rows = self.db.execute("SELECT target, ticket_id, cents, state FROM claims WHERE target LIKE ? "
+                                   "ORDER BY created", (f"{order_id}:%",)).fetchall()
+        return [tuple(r) for r in rows]
 
     # --- dedupe
     def first_seen(self, ident) -> bool:
