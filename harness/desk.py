@@ -280,12 +280,15 @@ async def handle_ticket(w, store: Store, *, ticket_id: str, order_id: str | None
                 "summary": f"{ticket_id}: error {type(e).__name__}; handed to a person, no money guessed."}
 
 
-async def handle_approval(world_for, store: Store, body: dict, webhook_id: str | None) -> dict:
-    """approval.decided {approval_id, subject, amount, decision, by}. Duplicates change nothing."""
+async def handle_approval(world_for, store: Store, body: dict, webhook_id: str | None, run_id: str = "") -> dict:
+    """approval.decided {approval_id, subject, amount, decision, by}. Duplicates change nothing.
+    Approval ids are per run (every run starts again at ap_1), so the "seen" key carries the run: run 01a28ee5
+    dropped ap_1..ap_5 (LR-2, LK-1, LK-2, LM-2, LK-4) as "already processed" because Halden run 01a27ea4 had used
+    the same ids."""
     approval_id = str(body.get("approval_id") or "")
     if webhook_id and not store.first_seen(f"wh:{webhook_id}"):
         return {"status": "duplicate", "summary": f"webhook {webhook_id} already processed"}
-    if approval_id and not store.first_seen(f"approval:{approval_id}"):
+    if approval_id and not store.first_seen(f"approval:{run_id}:{approval_id}" if run_id else f"approval:{approval_id}"):
         return {"status": "duplicate", "summary": f"approval {approval_id} already processed"}
     ticket_hint = None
     subj = str(body.get("subject") or "")

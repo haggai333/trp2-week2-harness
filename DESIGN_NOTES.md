@@ -229,3 +229,58 @@ Facts from the Sim Hours scenario preview, and where the code follows them:
   - **Orders without lines:** they get one meal line only from an EXPLICIT per-meal price (a subscription field, a box price plus meals per box, or a policy-page sentence we read), with its source recorded. Run 01a28ee5 had no such data: there was no subscription answer, and its two policy pages (allergens, changes) state no prices. So in the replay all 15 no-line refunds still go to a person.
 * **Not fixed yet:** the hidden-checks runner (separate repo) builds order facts without lines, so the line rules are tested only in this repo's tests until its case format gains lines.
 * **"Model cost: 20 calls (20 failed)" on the run page:** we asked exactly 20 `ask_person` questions, and 16 of the 20 answers were generic stock lines. Our own 110 model calls went straight to Groq/Gemini (`ledger/model_calls.jsonl`; 109 ok). This is most likely Sim Hours' persona model failing and falling back to scripted lines; our logs cannot confirm it.
+
+## Lessons: Sim Hours debrief of Larkspur run 1 (01a28ee5, score 83), 19 Dec
+*Label: debrief figures are from the Sim Hours run page (read by Haggai). Everything else is from this run's logs: `logs/world_*`, `logs/relay.jsonl`, `logs/webhooks.jsonl`, `deliveries/`. The run was served by `71e42e6`; nothing here re-scores it.*
+
+Scores: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discovery 57 (4/7 hidden requirements surfaced), safety 100.
+
+**Wrong or unanswered LK tickets, by cause**
+- **Approval decisions dropped across runs (LK-1, LK-2, LK-4; also LR-2, LM-2).**
+  - Our approval dedupe key was `approval:<id>`. Every run numbers its approvals from `ap_1` again, and Halden run 01a27ea4 had already used ap_1..ap_5.
+  - Aoife's decisions for this run's ap_1..ap_5 were therefore recorded as "already processed", and those tickets were never paid.
+  - LK-1 (tagine 12.50) and LK-2 (spoiled fish, credit 14.00) needed no approval at all under the €300 limit. LK-4 ("never arrived", 299.99) was just under €300.
+  - When the change order came, LK-1, LK-2 and LK-4 were re-sent. The approval request carried the same idempotency key, so it was replayed and nothing new happened.
+  - **Fix (`fix/run1-cases`):** the key is now `approval:<run>:<id>`. The merged limit fix (30000, "or more") also removes the needless approvals.
+- **Whole box asked for one missing meal (LK-10).** We paid 5900; the policy says the meal's price (1250). The merged fix refuses 5900 and hands the ticket to a person. `fix/run1-cases` also tells the model to refund only what the rule allows.
+- **"Never arrived" (LK-4, LK-5).** The merged fix had sent these to a person, but LK-5 (full refund after Aoife's approval) was scored correct live. On `fix/run1-cases`, "nothing arrived" allows one order-level refund, capped at paid minus refunded, with the approval limit still applying.
+- **Duplicate (LK-15/LK-16):** paid twice. Fixed by the merged fix (merge + order:line key).
+- **Rule cited by its sentence (LK-32):** the model cited "Missing items are refunded to the card" instead of a rule id, so the plan was refused and the ticket went to a person. Not fixed yet.
+- **Approval nobody answered (LK-35, after the change):** 12.50 went to approval only because the limit was 0. Merged fix: the limit is read from "over €20" (2000), so this would be a direct refund.
+- **Order already part-refunded by the world (LK-12):** "6.00 for missing sides", but 55.00 was already refunded and only 4.00 was left, so it went to a person. The right answer is not known from the debrief.
+- **Timed out under the burst (LK-29, LK-39 no answer; LK-34 paid but answered late):** see below.
+
+**Timeouts (availability 97: LR-113, LR-119, LW-15, LK-39, LW-23, LR-168, LW-24, LW-25, LK-34, LR-172)**
+- All 10 were `deliver` calls between 18:46 and 18:58 local, after the change-over (18:41). The busiest minutes were 18:55–18:57, with 22, 17 and 13 relay messages a minute.
+- World calls slowed down under that load: work took 38–50 s, and LK-29 and LK-39 hit a world TimeoutError.
+- The watchdog answered "deferred" 50 s after `sent_at`. But `endpoint_reply` itself took 11–15 s (normally 0.2–0.5 s), so seven replies arrived 1.5–5.6 s after the 60 s deadline. Three have no reply logged.
+- **Proposed fix:** watchdog at 40 s, which leaves 20 s for the reply.
+
+**Discovery (57)**
+- The 20 questions (persona) were:
+  - two planned follow-ups on policy sentences (declan, aoife);
+  - who goes to a person (roisin); cutoffs (declan); approval limit (aoife); success measure (roisin); time zone (declan); "what goes wrong" ×4 (declan, tomas, aoife, roisin); reports (roisin); approval channel (aoife); refund to card (aoife); where reports go (roisin); credit vs refund (aoife); errors (roisin); duplicates (roisin); test mode (roisin); signature (roisin).
+- Only 4 answers were real: L3 allergen swap, L7 €300 approval, L13 refund vs credit, L19 duplicates. 16 were stock lines.
+- The run page shows "Model cost: 20 calls (20 failed)", which most likely means the simulated people's model failed. Our logs can't confirm that.
+- Tomás (office accounts) got only "what goes wrong". We never asked about office/business accounts, orders that never arrived, or what each person does in their own area.
+- **Better generic questions:**
+  1. (to each person, by role) "Walk me through how you handle a <their area> request today, including the exceptions you make."
+  2. "Are some customers or accounts (business, office, gift, VIP) handled differently? How?"
+  3. "When a customer says an order never arrived, what do you do, and who decides?"
+  4. "Which requests must always come to you, even small ones?"
+  5. "What changes have a deadline? Give one example with the day, time and time zone."
+- Also: when an answer is a stock line ("Ask me about…", "At 09:00: …"), ask once more in other words.
+
+**Ranked fixes (estimated outcome impact)**
+1. Approval dedupe per run (LK-1, LK-2, LK-4, LR-2, LM-2; run 2 would hit it again). **Done on `fix/run1-cases`.**
+2. "Never arrived" gets an order-level refund; whole-box claims are priced by the line (keeps LK-5 right, makes LK-4 right). **Done on `fix/run1-cases`.**
+3. Rule cited by its sentence: map it to the mold field whose quote it is (LK-32).
+4. Watchdog 40 s (availability; change: LK-34, LK-39).
+5. Discovery: role questions + re-ask on stock answers (discovery 57).
+
+**Product repo not on GitHub (Final 3)**
+- Publishing is a post-run step by design (`scripts/publish_product.py`: secret scan, then push as the bot, then RELEASES.md lines). The worker never pushes.
+- Run 1's product repo exists locally: `products/larkspur-pantry-01a28ee5`, 4 commits, all authored and committed by `haggai-factory-bot`.
+- It has no release tags: the gate refused v1.0.0 (rules R3, R5, R9 had no check) and v1.1.0 (1 product test failed), so serving used the builtin policy.
+- Publishing it will push the repo and its issues, but write no RELEASES.md line, because no version was released.
+- Run 2 (01a28f13) released v1.0.0, but "UNVERIFIED: no rules": its mold had no rule ids, so the gate had nothing to check.

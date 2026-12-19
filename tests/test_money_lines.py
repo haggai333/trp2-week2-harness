@@ -77,11 +77,21 @@ def test_the_line_is_inferred_only_when_one_fits_and_fees_are_never_refunded():
         assert c.hand_to_person and any(why in p for p in c.problems), c.problems
 
 
-def test_whole_box_or_never_arrived_goes_to_a_person_whatever_amount_the_customer_names():
-    for text in ["Office box LKO-5 never arrived, refund all 300.01.", "Refund the whole box, 59.00, a meal was missing.",
-                 "Whole box never arrived! Refund the full 299.99 please."]:
-        c = P.validate(refund(1250, "meal"), facts(LKO, text=text), ctx())
-        assert c.hand_to_person and any("whole order" in p for p in c.problems), text
+def test_never_arrived_is_one_order_level_refund_and_a_whole_box_claim_is_priced_by_the_line():
+    lk4 = {"order": {**LKO["order"], "total": 29999,
+                     "lines": [{"item": "meal", "kind": "meal", "price": "12.50", "qty": 4},
+                               {"item": "delivery and packing", "kind": "fee", "price": "249.99", "qty": 1}]}}
+    f = facts(lk4, text="Whole box LKO-4 never arrived! Refund the full 299.99 please.")
+    c = P.validate(refund(29999), f, ctx(30000, True))           # just under "€300.00 or more": no approval
+    assert not c.problems and not c.needs_approval and c.actions[0].target == "O:whole-order"
+    assert P.validate(refund(30000), f, ctx(30000, True)).hand_to_person      # more than paid: never
+    lk5 = {"order": {**lk4["order"], "total": 30001}}
+    c = P.validate(refund(30001), facts(lk5, text="Office box LKO-5 never arrived, refund all 300.01."), ctx(30000, True))
+    assert not c.problems and c.needs_approval                    # 300.01: approval first
+    # LK-10: "refund the whole box" for ONE missing meal: the whole amount is refused, one meal is allowed
+    f = facts(LKO, text="Refund the whole box LKO-10, 59.00, a meal was missing.")
+    assert P.validate(refund(5900), f, ctx()).hand_to_person
+    assert P.validate(refund(1250), f, ctx()).money_cents == 1250
 
 
 # ---------------------------------------------------------------------------------------------- step 2: duplicates
@@ -217,3 +227,29 @@ def test_a_rule_that_gives_store_credit_refuses_a_refund():
 
 def test_replay_lk23_spoiled_refund_is_now_refused():
     assert asyncio.run(replay())["LK-23"]["new_paid_cents"] == 0
+
+
+def test_approval_ids_are_deduplicated_per_run_not_across_runs():
+    """Run 01a28ee5 dropped ap_1..ap_5 as 'already processed': Halden run 01a27ea4 had used the same ids."""
+    from harness.desk import handle_approval
+    s = Store(tempfile.mktemp(suffix=".db"))
+    s.first_seen("approval:ap_2")                                  # an earlier run's ap_2 (old, unscoped key)
+    s.first_seen("approval:run-old:ap_2")                          # an earlier run's ap_2 (scoped key)
+    s.put_pending("ap_2", "LK-1", {"engine": "generic", "ticket_id": "LK-1", "product_id": "p", "run_id": "run-new",
+                                   "acts": [], "approved_reply": "ok", "status": "solved", "amount_cents": 0})
+    calls = []
+
+    async def fake_generic(w, store, aid, p, decision, by):
+        calls.append(aid)
+        store.set_pending_state(aid, "approved")
+        return {"status": "handled", "ticket_id": p["ticket_id"]}
+    import harness.generic_desk as GD
+    orig, GD.approval_generic = GD.approval_generic, fake_generic
+    try:
+        body = {"approval_id": "ap_2", "decision": "approved", "by": "aoife", "subject": "Approval LK-1"}
+        r = asyncio.run(handle_approval(lambda _p: None, s, body, "wh-new-1", "run-new"))
+        assert r["status"] == "handled" and calls == ["ap_2"]
+        r2 = asyncio.run(handle_approval(lambda _p: None, s, body, "wh-new-2", "run-new"))   # same run, resent
+        assert r2["status"] == "duplicate" and calls == ["ap_2"]
+    finally:
+        GD.approval_generic = orig

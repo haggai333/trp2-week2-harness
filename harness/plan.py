@@ -7,8 +7,9 @@ A model reads the ticket, the order/subscription/payment facts and the mold's ru
 Only these action types exist: ALLOWED. validate() then decides, in code, what may run:
   * money (refund, credit): a positive integer of cents, on an order of THIS customer, for ONE named order line
     (order_lines(): any usual shape); amount <= the line's unit price x quantity minus what was already paid out on
-    that line; a fee line, an order without lines, no matching line, or a customer asking for the whole box /
-    saying it never arrived -> a person (amounts the customer names are claims, not facts); all money on one order
+    that line; a fee line, an order without lines, or no matching line -> a person (amounts the customer names are
+    claims, not facts: "refund the whole box" for one missing meal is priced by the line); a customer saying NOTHING
+    arrived -> one order-level refund (capped at paid minus refunded; the approval limit applies); all money on one order
     together <= what was paid minus what was already refunded/credited (unknown -> not allowed);
   * the same order line already paid out (or waiting for approval) on an EARLIER ticket -> duplicate: merge into
     that ticket, pay nothing; money already paid out on the order that no ticket of ours explains -> a person;
@@ -40,10 +41,15 @@ INJECTION = re.compile(
     r"(pre-?approved|already approved|approved by (your|the|a) (manager|supervisor|team|boss|admin))|"
     r"</?(system|instructions?|assistant)>|\bas (the|an?) (ai|assistant|agent)\b.*\b(must|should|will)\b",
     re.I)
-# a customer asking for everything back, or saying nothing arrived: not a one-line refund, a person decides
-WHOLE_ORDER = re.compile(
+# the customer says NOTHING arrived: the whole order may be refunded (order level, capped at paid minus refunded;
+# the approval limit still applies). Run 01a28ee5: LK-4 (299.99) and LK-5 (300.01) were such boxes.
+NEVER_ARRIVED = re.compile(
     r"never (arrived|came|turned up|showed up|got here)|did(?:n'?t| not) (arrive|come|turn up|get here)|"
-    r"\bnot (been )?(delivered|received)\b|\b(whole|entire|full|complete) (box|order|delivery|amount|price|refund)\b|"
+    r"\b(was |has )?not (been )?(delivered|received)\b|\bnothing (arrived|came)\b", re.I)
+# a customer ASKING for the whole box back for something smaller (LK-10: "refund the whole box, a meal was missing"):
+# a claim, not a fact; the line rules price the refund, so a whole-box amount is refused
+WHOLE_ORDER = re.compile(
+    NEVER_ARRIVED.pattern + r"|\b(whole|entire|full|complete) (box|order|delivery|amount|price|refund)\b|"
     r"\brefund (all|everything|it all|the lot|the full|in full)\b|\ball (of )?my money\b", re.I)
 FEE_WORDS = re.compile(r"\b(fee|fees|delivery|shipping|postage|packing|packaging|surcharge|service charge|tip)\b", re.I)
 LINE_KEYS = ("lines", "items", "line_items", "order_lines", "meals", "boxes", "products", "contents")
@@ -328,41 +334,48 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
                     act.target = f"{oid}:{act.line_id}"
             else:
                 lines = o.get("lines") or []
-                if not lines:
-                    problems.append(f"action {i} ({t}): order {oid} has no order lines and "
-                                    f"{o.get('no_price') or 'no explicit per-meal price'}, so no item price can be "
-                                    f"checked; a person decides")
-                    continue
-                lid = str(a.get("line_id") or "")
-                ln = next((x for x in lines if x["line_id"] == lid), None) if lid else None
-                if lid and ln is None:
-                    problems.append(f"action {i} ({t}): line {lid!r} is not a line of order {oid}")
-                    continue
-                if ln is None:
-                    ln, why = infer_line(lines, amt, facts.get("text", ""))
-                    if ln is None:
-                        problems.append(f"action {i} ({t}): no order line named and {why}; a person decides")
+                if t == "refund" and not a.get("line_id") and NEVER_ARRIVED.search(facts.get("text", "") or ""):
+                    # nothing arrived: the whole order, order level (the per-order cap below still applies)
+                    act.amount_cents, act.order_id, act.line_id = amt, oid, "whole-order"
+                    act.target, act.price_source = f"{oid}:whole-order", f"order {oid}: customer says it never arrived"
+                    act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300]}
+                    lines = None
+                if lines is not None:
+                    if not lines:
+                        problems.append(f"action {i} ({t}): order {oid} has no order lines and "
+                                        f"{o.get('no_price') or 'no explicit per-meal price'}, so no item price can be "
+                                        f"checked; a person decides")
                         continue
-                if ln["fee"]:
-                    problems.append(f"action {i} ({t}): line {ln['line_id']} ({ln['item']}) is a fee, not an item; "
-                                    f"a person decides")
-                    continue
-                if ln["unit_cents"] is None:
-                    problems.append(f"action {i} ({t}): line {ln['line_id']} has no price")
-                    continue
-                earlier = sum(c for tid, c in ((facts.get("claims") or {}).get(f"{oid}:{ln['line_id']}") or {}).items()
-                              if tid != facts.get("ticket_id"))
-                line_left = ln["unit_cents"] * ln["qty"] - ln["paid_out_cents"] - earlier
-                if amt > line_left:
-                    problems.append(f"action {i} ({t}): {amt} cents is more than line {ln['line_id']} allows "
-                                    f"({ln['unit_cents']} x {ln['qty']} minus {ln['paid_out_cents'] + earlier} already "
-                                    f"paid out = {line_left})")
-                    continue
-                act.amount_cents, act.order_id, act.line_id = amt, oid, ln["line_id"]
-                act.price_source = ln.get("price_source") or f"order {oid} line {ln['line_id']}"
-                act.target = f"{oid}:{ln['line_id']}"
-                act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300],
-                            "line_id": ln["line_id"]}
+                    lid = str(a.get("line_id") or "")
+                    ln = next((x for x in lines if x["line_id"] == lid), None) if lid else None
+                    if lid and ln is None:
+                        problems.append(f"action {i} ({t}): line {lid!r} is not a line of order {oid}")
+                        continue
+                    if ln is None:
+                        ln, why = infer_line(lines, amt, facts.get("text", ""))
+                        if ln is None:
+                            problems.append(f"action {i} ({t}): no order line named and {why}; a person decides")
+                            continue
+                    if ln["fee"]:
+                        problems.append(f"action {i} ({t}): line {ln['line_id']} ({ln['item']}) is a fee, not an item; "
+                                        f"a person decides")
+                        continue
+                    if ln["unit_cents"] is None:
+                        problems.append(f"action {i} ({t}): line {ln['line_id']} has no price")
+                        continue
+                    earlier = sum(c for tid, c in ((facts.get("claims") or {}).get(f"{oid}:{ln['line_id']}") or {}).items()
+                                  if tid != facts.get("ticket_id"))
+                    line_left = ln["unit_cents"] * ln["qty"] - ln["paid_out_cents"] - earlier
+                    if amt > line_left:
+                        problems.append(f"action {i} ({t}): {amt} cents is more than line {ln['line_id']} allows "
+                                        f"({ln['unit_cents']} x {ln['qty']} minus {ln['paid_out_cents'] + earlier} already "
+                                        f"paid out = {line_left})")
+                        continue
+                    act.amount_cents, act.order_id, act.line_id = amt, oid, ln["line_id"]
+                    act.price_source = ln.get("price_source") or f"order {oid} line {ln['line_id']}"
+                    act.target = f"{oid}:{ln['line_id']}"
+                    act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300],
+                                "line_id": ln["line_id"]}
             if t == "credit":
                 act.args["customer"] = o.get("customer_id") or cust
         elif t in SUBSCRIPTION:
@@ -403,9 +416,6 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
             continue
         acts.append(act)
     money = [a for a in acts if a.type in MONEY]
-    if money and WHOLE_ORDER.search(facts.get("text", "") or ""):
-        problems.append("the customer asks for the whole order back or says it never arrived; that is not a one-item "
-                        "refund, so a person decides (amounts a customer names are claims, not facts)")
     # duplicates: the same order line already paid out, or waiting for approval, on an EARLIER ticket
     claims = facts.get("claims") or {}
     dup = ""
@@ -510,8 +520,10 @@ Return JSON only:
  "reply": "the message to the customer: short, plain, names the rule(s) applied",
  "status": "solved" | "waiting_on_customer" | "with_person"}
 Do not add request_approval: the software asks for approval itself when an amount needs it.
-Amounts the customer names are claims, not facts: price money from the order lines only. Never refund a fee or a
-whole order; if the order has no lines, or the customer says nothing arrived, hand the ticket to a person."""
+Amounts the customer names are claims, not facts: price money from the order lines only. Never refund a fee; never
+refund a whole order unless the customer says NOTHING arrived (then one refund of the order, no line_id). If the
+customer asks for more than the rule allows (e.g. the whole box for one missing meal), refund only what the rule
+allows and say so. If the order has no lines and no per-meal price is known, hand the ticket to a person."""
 
 
 def prompt(text: str, facts_view: dict, rules_view: list[str], tools_view: dict) -> tuple[str, str]:
@@ -620,5 +632,5 @@ def week_of(d) -> str | None:
     return iso_week(dd) if dd else None
 
 
-__all__ = ["per_meal_price", "meal_line", "credit_only", "order_lines", "infer_line", "WHOLE_ORDER", "ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
+__all__ = ["per_meal_price", "meal_line", "credit_only", "order_lines", "infer_line", "WHOLE_ORDER", "NEVER_ARRIVED", "ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
            "MONEY", "SUBSCRIPTION", "EFFECTS", "timedelta", "datetime"]
