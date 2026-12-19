@@ -63,7 +63,7 @@ function names are the places to check each statement; decisions D1-D17 with the
 
 ## 4. Hidden checks, and how builders are kept out
 
-- **Where the checks live:** `~/factory-hidden-checks`, a separate git repo. `gate.outside_builders` refuses a checks directory inside the harness or any product repo.
+- **Where the checks live:** a separate git repo, https://github.com/haggai333/factory-hidden-checks, cloned at `~/factory-hidden-checks` on the build machine. Builders are kept from it by Landlock on that machine, not by GitHub permissions; the bot token has no access to it (the bot is not a collaborator and cannot write to it; like anyone, it could read a public repo, but builders never get the token). `gate.outside_builders` refuses a checks directory inside the harness or any product repo.
 - **Builders are locked in by the kernel.** Builders are the product tests and anything run on a product's behalf. `harness/sandbox.py` runs them under Linux Landlock:
   - read and write only to the product repo and a private temp directory;
   - read the system and Python;

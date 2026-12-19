@@ -16,10 +16,10 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 
 | what | where |
 |---|---|
-| Harness (this repo) | local git repo; link added at submission |
+| Harness (this repo) | https://github.com/haggai333/trp2-week2-harness |
 | Halden Trail product, built by the harness as the bot | https://github.com/haggai-factory-bot/halden-01a27ed8 ([RELEASES.md](RELEASES.md)) |
 | Friday product (Larkspur Pantry) | not built yet: assigned 18 Dec, 5 runs left; built by the harness during the marked run |
-| Hidden checks (examiner side) | `~/factory-hidden-checks`, its own git repo outside every builder's reach; made readable to graders at submission ([CLAIMS.md](CLAIMS.md)) |
+| Hidden checks (examiner side) | https://github.com/haggai333/factory-hidden-checks, cloned at `~/factory-hidden-checks` on the build machine, outside every builder's reach (Landlock); public for grading, see [CLAIMS.md](CLAIMS.md) |
 
 ## How to start
 

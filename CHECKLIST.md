@@ -39,6 +39,14 @@ Status: todo / done / verified
 - Yabebal 11:13 18 Dec: no sandbox; submit like the interim (run on Larkspur, mark the run you submit). Final 2 = the marked Larkspur run. Status: done (ruling recorded)
 
 ## D. Final 3: code. DUE SAT 19 DEC 23:00 EAT
+- **Ruling (Yabebal, #all-announcement, Sat 19 Dec 14:04 EAT):** Final 3 due tonight 23:00 EAT. Submit ONE link: the harness repository + the commit of the final submission. Graders read:
+  - harness code: product repos/issues under the harness's own identity, stages, checks + gate, deploy, serving, version switching;
+  - README.md and DESIGN.md, incl. where the checks live (name the separate repo in DESIGN.md);
+  - conversations/ and molds;
+  - ledger/, deliveries/, RELEASES.md, RESULTS.md, with figures checked against each other;
+  - CLAIMS.md, each claim checked against the file it cites.
+  - The Parrot interview is about this repo.
+- Repos (19 Dec): harness https://github.com/haggai333/trp2-week2-harness ; checks https://github.com/haggai333/factory-hidden-checks (named in DESIGN.md §4). Status: pushed; final docs refresh + final commit link after Larkspur run 01a28ee5
 - README.md, DESIGN.md (1-2 pages), ledger/, conversations/, deliveries/, RELEASES.md, RESULTS.md, CLAIMS.md
 - Product repos created BY THE HARNESS under a bot/GitHub App identity (not my account); commits name issue + run
 - Harness must build a Halden Trail product repo too, not only the Friday one (Meklit, 15 Dec)
