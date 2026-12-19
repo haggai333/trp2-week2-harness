@@ -175,9 +175,11 @@ async def smoke(w, run_id: str, tz=None, mold: dict | None = None) -> dict:
             tid = tid if isinstance(tid, str) else (_first(tid, "ticket_id", "id") if isinstance(tid, dict) else None)
             cust = _first(order, "customer", "customer_id")
             sid = _first(order, "subscription_id")
-            if not sid and cust:
-                sub = await step("subscription", "get_subscription", {"customer": cust})
-                sid = _first(sub, "subscription_id")
+            from .generic_desk import subscription_args
+            sargs = subscription_args(w.schema("app", "get_subscription"), sid, cust)
+            if sargs is not None:
+                sub = await step("subscription", "get_subscription", sargs)
+                sid = sid or _first(sub, "subscription_id")
             lines = order.get("lines") or order.get("items") or [] if isinstance(order, dict) else []
             ids = {"order_id": oid, "ticket_id": tid, "customer": cust, "subscription_id": sid,
                    "week": _first(order, "week") or (weeks[0] if weeks else week),

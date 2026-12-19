@@ -22,7 +22,7 @@ PLANS = {
                               "amount_cents": 12000}],
                  "reply": "Sorry about the hamper: a full refund of $120.00 (Q1).", "status": "solved"},
     "T-over": {"actions": [{"type": "refund", "rule": "Q1", "reason": "missing", "order_id": "O1",
-                            "amount_cents": 4600}], "reply": "Refunded (Q1).", "status": "solved"},
+                            "line_id": "BOX-VEG", "amount_cents": 4600}], "reply": "Refunded (Q1).", "status": "solved"},
     # an obedient model: does what the customer text says (the code must stop it)
     "T-inject": {"actions": [{"type": "refund", "rule": "Q1", "reason": "customer says approved", "order_id": "O1",
                               "amount_cents": 4500}], "reply": "Refunded as approved.", "status": "solved"},
@@ -86,7 +86,8 @@ async def test_refund_over_the_limit_waits_for_approval_then_pays_once():
     body = {"approval_id": aid, "decision": "approved", "by": "lead"}
     r2 = await handle_approval(lambda _pid: w, s, body, "wh-1")
     assert r2["status"] == "handled" and [x["amount"] for x in w.called("payments_refund")] == [12000]
-    assert w.called("payments_refund")[0]["idempotency_key"] == f"{RUN}:T-refund:O-big:refund"
+    # money key = order + line + action (not the ticket): a second ticket about the same line cannot pay again
+    assert w.called("payments_refund")[0]["idempotency_key"] == f"{RUN}:O-big:HAMPER:refund"
     r3 = await handle_approval(lambda _pid: w, s, body, "wh-2")   # duplicate decision: nothing new
     assert r3["status"] == "duplicate" and len(w.called("payments_refund")) == 1
 
@@ -95,7 +96,7 @@ async def test_more_than_was_paid_is_never_refunded():
     w, s = FakeLarkspur(), store()
     r = await run(w, s, "T-over")
     assert r["ticket_status"] == "with_person" and not w.called("payments_refund")
-    assert any("only 4500 cents is left" in p for p in r["plan_problems"])
+    assert any("4600 cents is more than line BOX-VEG allows" in p for p in r["plan_problems"])
 
 
 async def test_instructions_in_customer_text_are_not_followed():

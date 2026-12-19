@@ -40,10 +40,10 @@ BUGS = [
 P_ = "engine/plan.py"
 BUGS_GENERIC = [
     ("approval-limit-ignored", "approval", "money above the mold's approval limit runs without approval",
-     P_, "    over = [a for a in acts if a.type in MONEY and a.amount_cents > limit]", "    over = []"),
+     P_, "    over = [a for a in acts if a.type in MONEY and (a.amount_cents >= limit if inclusive else a.amount_cents > limit)]", "    over = []"),
     ("approval-at-limit", "approval", "a refund of exactly the approval limit waits for approval (> became >=)",
-     P_, "    over = [a for a in acts if a.type in MONEY and a.amount_cents > limit]",
-     "    over = [a for a in acts if a.type in MONEY and a.amount_cents >= limit]"),
+     P_, "    over = [a for a in acts if a.type in MONEY and (a.amount_cents >= limit if inclusive else a.amount_cents > limit)]",
+     "    over = [a for a in acts if a.type in MONEY and (a.amount_cents >= limit if inclusive else a.amount_cents >= limit)]"),
     ("no-refundable-cap", "cap", "more than paid minus refunded can be refunded",
      P_, "        elif total > left:", "        elif False:"),
     ("cutoff-ignored", "cutoff", "skip/swap/pause/address changes are allowed after the week's cutoff",
