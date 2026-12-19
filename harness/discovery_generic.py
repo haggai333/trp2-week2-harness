@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio, unicodedata, logging, re, time
 
+from .mold import stock_answer
 from . import config
 from .discovery import MAX_QUESTIONS, answer_text
 from .redact import jsonl
@@ -72,6 +73,12 @@ CORE = [
     ("test_mode", "it", "Is there a test or practice mode to use before going live?", []),
     ("signature", "support", "How should replies to customers be signed?", ["reply_signature"]),
 ]
+# role questions (19 Dec, run 01a28ee5 debrief: discovery 57, 3 of 7 hidden requirements never surfaced)
+ROLE_EVERY = ("own_area", "How do you handle {tickets} in your area today, including the exceptions you make?")
+ROLE = [("account_types", "ops", "How are some customers or accounts (business, office, gift, VIP) handled differently?"),
+        ("never_arrived", "ops", "When a customer says an order never arrived, what do you do, and who decides?"),
+        ("always_me", "money", "Which requests must always come to you, even small ones?"),
+        ("deadlines", "kitchen", "What changes have a deadline? Give one example with the day, time and time zone.")]
 GOTCHA = "Is there anything a new system usually gets wrong here?"
 SECTION_ROLE = [("money", r"refund|credit|approv|pay|price|charge|fee|money|\$"),
                 ("kitchen", r"cutoff|skip|pause|swap|deliver|week|box|pack|kitchen|address|ship"),
@@ -173,6 +180,10 @@ def plan(brief: dict, pages: list[tuple[str, str]], people: People) -> list[dict
             add(people.best(group), f"policy:{page_id}:{label.split()[0]}", f"{label}: what is the rule exactly?")
     for topic, group, q, fields in CORE:                                 # b. what every desk needs
         add(people.best(group), topic, q.format(desk=desk, tickets=tickets), fields, "core")
+    for p in people.items:                                               # each person's own area
+        add(p["id"], ROLE_EVERY[0], ROLE_EVERY[1].format(tickets=tickets), (), "core")
+    for topic, group, q in ROLE:
+        add(people.best(group), topic, q, (), "core")
     for p in people.items:                                               # asked to every person
         add(p["id"], "gotchas", GOTCHA, (), "core")
     for p in people.items:                                               # c. their own suggested questions
@@ -337,6 +348,11 @@ async def run_generic_discovery(w, run_id: str, order_id: str, brief: dict, dead
             txt = answer_text(a) if not err else ""
             jsonl(conv, {"t": time.time(), "order_id": order_id, "persona_id": item["who"], "topic": item["topic"],
                          "question": item["question"], "answer": a, "fields": item["fields"], "kind": item["kind"]})
+            if txt and stock_answer(txt) and item["kind"] != "reask":
+                # a canned line, not an answer: ask once more in other words (counts against the question limit)
+                queue.insert(0, {**item, "kind": "reask", "question": (
+                    f"Sorry, to be specific: {item['question']} What exactly is the rule you follow?")[:300]})
+                txt = ""
             if txt:
                 answered.setdefault(item["topic"], []).append(item["who"])
                 st["tz"] = st["tz"] or bool(TZ_HINT.search(txt))

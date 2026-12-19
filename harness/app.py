@@ -501,10 +501,17 @@ class App:
                 log.error("MOLD NOT BUILT for %s: no conversation log %s", pid, conv.name)
                 return None
             opt = lambda q: q if q.exists() else None   # noqa: E731
+            prior = config.MOLDS / pid / "mold.json"
+            try:
+                frozen = json.loads(prior.read_text()) if prior.exists() else None
+            except ValueError:
+                frozen = None
+            if frozen and frozen.get("run_id") != run_id:
+                frozen = None
             m = await M.build_mold(pid, run_id, conv, opt(config.DOCS / f"brief_{run_id}.json"),
                                    opt(config.DOCS / f"change_order_{run_id}.json"),
                                    opt(config.DOCS / f"order_{run_id}.json"), ask_model=ask_model,
-                                   shop=p.get("shop") or "")
+                                   shop=p.get("shop") or "", frozen=frozen)
             errs = M.check_mold(m)
             if errs:
                 log.error("MOLD CHECK %s: %s", pid, errs)
@@ -654,7 +661,8 @@ class App:
                                           served_version=version, product_id=pid, run_id=product.get("run_id", run_id))
             elif kind in ("approval.decided", "approval_decided"):
                 res = await handle_approval(self.world_for, self.store, payload,
-                                            args.get("webhook_id") or payload.get("webhook_id"))
+                                            args.get("webhook_id") or payload.get("webhook_id"),
+                                            product.get("run_id", run_id))
                 if res["status"] == "duplicate":
                     res["status"] = "handled"
             elif kind in ("refund.settled",):
@@ -724,7 +732,7 @@ class App:
         jsonl(config.LOGS / "webhooks.jsonl", {"t": time.time(), "type": wtype, "webhook_id": webhook_id, "body": body})
         data = body.get("data", body) if isinstance(body, dict) else {}
         if wtype in ("approval.decided", "approval_decided"):
-            res = await handle_approval(self.world_for, self.store, data, webhook_id)
+            res = await handle_approval(self.world_for, self.store, data, webhook_id, run_id)
         else:
             res = {"status": "recorded"}
         jsonl(config.DELIVERIES / f"{run_id or 'norun'}.jsonl",

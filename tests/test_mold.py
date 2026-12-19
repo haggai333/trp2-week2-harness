@@ -239,3 +239,24 @@ async def test_unknown_shop_field_names_come_from_its_own_sources(tmp_path):
     assert any(r["name"] == "deposit_refundable" for r in m["rejected_proposals"])
     assert all(f[n]["source"] == "DEFAULT" and f[n]["reason"] for n in M.CODE_NAMES)          # never mentioned
     assert M.check_mold(m, tmp_path) == []
+
+
+async def test_a_change_order_keeps_the_built_1_0_0_and_only_extracts_the_change(run3):
+    """Both Larkspur runs: the change-order rebuild re-extracted 1.0.0 (full_refund_days 7 -> 30), so the committed
+    policy/1.0.0.json no longer matched and v1.1.0 failed its product test. Now 1.0.0 is kept as built."""
+    frozen = json.loads(json.dumps(run3))
+    frozen["versions"] = {"1.0.0": frozen["versions"]["1.0.0"]}
+    frozen["versions"]["1.0.0"]["fields"]["full_refund_days"]["value"] = 7      # what was built and committed
+    calls = []
+
+    async def ask(system, user):
+        calls.append(user)
+        return {}, {"model": "fake", "usage": {}}
+    m = await M.build_mold("halden-01a27ed8", RUN3, CONV, BRIEF, CO, ask_model=ask, frozen=frozen)
+    assert m["versions"]["1.0.0"]["fields"] == frozen["versions"]["1.0.0"]["fields"]
+    assert M.fields_of(m, "1.1.0")["full_refund_days"]["value"] == 7
+    assert calls and all("CHANGE ORDER" in u or "C1" in u for u in calls)      # only the change order is asked about
+    # no change order: a rebuild extracts 1.0.0 again (frozen is only for change orders)
+    m2 = await M.build_mold("halden-01a27ed8", RUN3, CONV, BRIEF, None, ask_model=replay(FIX / "mold_run3_model"),
+                            frozen=frozen)
+    assert m2["versions"]["1.0.0"]["fields"]["full_refund_days"]["value"] == run3["versions"]["1.0.0"]["fields"]["full_refund_days"]["value"]

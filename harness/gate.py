@@ -60,7 +60,8 @@ def rules_of(mold: dict, version: str) -> list[dict]:
 
 def mold_rules(mold: dict, version: str) -> list[dict]:
     """Every rule a release must be checked against: the policy-page rules (rules_of) plus any other rule id a mold
-    field cites (text = the field's quote). A mold with no rules has nothing to check (recorded as UNVERIFIED)."""
+    field cites (text = the field's quote). With no rule id at all, every sourced field is a rule (named after the
+    field). A mold with no rules has nothing to check: UNVERIFIED, or refused when discovery got real answers."""
     rules = rules_of(mold, version)
     have = {r["id"] for r in rules}
     cited: dict[str, list[str]] = {}
@@ -68,7 +69,28 @@ def mold_rules(mold: dict, version: str) -> list[dict]:
         rid = str(f.get("rule") or "").strip()
         if rid and rid not in have and f.get("source") != "DEFAULT":
             cited.setdefault(rid, []).append(f"{name}: \"{f.get('quote', '')}\"")
-    return rules + [{"id": r, "text": f"{r} " + "; ".join(q)} for r, q in sorted(cited.items())]
+    rules = rules + [{"id": r, "text": f"{r} " + "; ".join(q)} for r, q in sorted(cited.items())]
+    if not rules:
+        # no rule ids anywhere (a shop whose pages carry no "R3"-style ids, and an extraction pass that invented none:
+        # Larkspur run 01a28f13): every SOURCED field is a rule, named after the field, its quote as the text
+        rules = [{"id": name, "text": f"{name} = {json.dumps(f.get('value'), ensure_ascii=False)}: \"{f.get('quote', '')}\""}
+                 for name, f in sorted(M.fields_of(mold, version).items()) if f.get("source") not in (None, "", "DEFAULT")]
+    return rules
+
+
+def discovery_answers(mold: dict) -> int:
+    """How many real answers from people the mold's conversation holds (not policy pages, not stock lines)."""
+    conv = (mold.get("built_from") or {}).get("conversation")
+    p = config.ROOT / conv if conv else None
+    if not p or not p.exists():
+        return 0
+    n = 0
+    for r in M.load_conversation(p):
+        if r.get("persona_id") in (None, "", "policy", "harness"):
+            continue
+        if (r.get("_text") or "").strip() and not M.stock_answer(r.get("_text") or ""):
+            n += 1
+    return n
 
 
 def _export(repo_dir: Path, sha: str, dest: Path) -> None:
@@ -166,7 +188,8 @@ async def gate(repo, mold: dict, version: str, sha: str, ledger, change: str | N
                ask=None, engine: str = "halden") -> dict:
     """Release only if: every rule of the version has at least one hidden check that RAN, every check passed
     (money checks twice), and the examiner found no confirmed contradiction. A version whose mold has no rules at
-    all is released but recorded as UNVERIFIED (nothing to check it against), never as verified."""
+    all is released but recorded as UNVERIFIED (nothing to check it against), never as verified, UNLESS discovery got
+    real answers from people: then no rules is a bug signal and the version is refused."""
     t0 = time.time()
     cdir = cdir or checks_dir()
     if not outside_builders(cdir):
@@ -178,13 +201,15 @@ async def gate(repo, mold: dict, version: str, sha: str, ledger, change: str | N
     if rules and not report.get("results") and not uncovered and not report.get("error"):
         uncovered = [r["id"] for r in rules]
     unverified = "no rules" if not rules and not report.get("error") else None
-    release = bool(report.get("ok")) and not ex.get("block") and not uncovered
+    answers = discovery_answers(mold) if unverified else 0
+    release = bool(report.get("ok")) and not ex.get("block") and not uncovered and not answers
     failed = [r["id"] for r in report.get("results", []) if not r["ok"]]
     why = ("released" + (" UNVERIFIED: no rules in the mold, nothing was checked" if unverified else "")
            if release else
            f"refused: {'checks failed ' + str(failed) + ' ' if failed else ''}"
            f"{'rules without a check ' + str(uncovered) + ' ' if uncovered else ''}{report.get('error', '')[:200]}"
-           f"{' examiner contradicts ' + str(ex.get('blocking')) if ex.get('block') else ''}").strip()
+           f"{' examiner contradicts ' + str(ex.get('blocking')) if ex.get('block') else ''}"
+           f"{f'no rules in the mold although discovery got {answers} real answers (a bug signal, not a shop without rules)' if answers else ''}").strip()
     try:
         crev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=cdir, capture_output=True, text=True,
                               timeout=10).stdout.strip() or None
