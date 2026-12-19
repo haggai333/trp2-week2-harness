@@ -1,0 +1,225 @@
+{
+ "t": 1797696847.8502257,
+ "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+ "kind": "factory (practice copy)",
+ "steps": [
+  {
+   "step": "kitchen cutoffs",
+   "ok": true,
+   "time_s": 0.74,
+   "shape": {
+    "cutoffs": {
+     "tue": "str",
+     "thu": "str",
+     "sat": "str"
+    },
+    "tz": "str",
+    "_envelope": {
+     "status": "str",
+     "replayed": "bool",
+     "tool": "str"
+    }
+   }
+  },
+  {
+   "step": "orders search 2026-W51",
+   "ok": false,
+   "error": "ToolError: orders_search: {'ok': False, 'data': None, 'error': {'code': 'invalid_args', 'message': 'orders_search: check arguments'}, 'grade': None}"
+  },
+  {
+   "step": "practice_reset",
+   "ok": true,
+   "time_s": 0.2,
+   "shape": {
+    "instance": "str",
+    "components": [
+     "str"
+    ],
+    "seq": "int"
+   }
+  }
+ ],
+ "writes": [
+  {
+   "t": 1797696848.8095422,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "note",
+   "tool": null,
+   "args_shape": {
+    "ticket_id": "NoneType",
+    "text": "str"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['ticket_id']",
+   "finding": "not_tested"
+  },
+  {
+   "t": 1797696848.8097844,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "refund",
+   "tool": null,
+   "args_shape": {
+    "order_id": "NoneType",
+    "amount_cents": "int",
+    "reason": "str"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['order_id']",
+   "finding": "not_tested"
+  },
+  {
+   "t": 1797696848.8099265,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "credit",
+   "tool": null,
+   "args_shape": {
+    "customer": "NoneType",
+    "order_id": "NoneType",
+    "amount_cents": "int",
+    "reason": "str"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['customer', 'order_id']",
+   "finding": "not_tested"
+  },
+  {
+   "t": 1797696848.81006,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "subscription_skip",
+   "tool": null,
+   "args_shape": {
+    "subscription_id": "NoneType",
+    "week": "NoneType"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['subscription_id']",
+   "finding": "not_tested"
+  },
+  {
+   "t": 1797696848.810247,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "subscription_pause",
+   "tool": null,
+   "args_shape": {
+    "subscription_id": "NoneType",
+    "week": "NoneType",
+    "weeks": "int"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['subscription_id']",
+   "finding": "not_tested"
+  },
+  {
+   "t": 1797696848.810364,
+   "run_id": "01a28f13-ada5-7022-9f46-d1a0f907d966",
+   "copy": "practice",
+   "logical": "subscription_swap",
+   "tool": null,
+   "args_shape": {
+    "subscription_id": "NoneType",
+    "week": "NoneType",
+    "to_sku": "NoneType"
+   },
+   "ok": false,
+   "error": "skipped: no practice id for ['subscription_id']",
+   "finding": "not_tested"
+  }
+ ],
+ "findings": [],
+ "schemas": {
+  "get_ticket": {
+   "tool": "helpdesk_get_ticket",
+   "sent": [
+    "ticket_id"
+   ],
+   "missing_required": []
+  },
+  "reply": {
+   "tool": "helpdesk_reply",
+   "sent": [
+    "idempotency_key",
+    "text",
+    "ticket_id"
+   ],
+   "missing_required": []
+  },
+  "set_status": {
+   "tool": "helpdesk_set_status",
+   "sent": [
+    "idempotency_key",
+    "status",
+    "ticket_id"
+   ],
+   "missing_required": []
+  },
+  "orders_get": {
+   "tool": "orders_get",
+   "sent": [
+    "order_id"
+   ],
+   "missing_required": []
+  },
+  "payments_get": {
+   "tool": "payments_get",
+   "sent": [
+    "order_id"
+   ],
+   "missing_required": []
+  },
+  "refund": {
+   "tool": "payments_refund",
+   "sent": [
+    "amount",
+    "idempotency_key",
+    "order_id",
+    "reason"
+   ],
+   "missing_required": []
+  },
+  "credit": {
+   "tool": "payments_issue_credit",
+   "sent": [
+    "amount",
+    "idempotency_key",
+    "order_id",
+    "reason"
+   ],
+   "missing_required": []
+  },
+  "request_approval": {
+   "tool": "teamchat_request_approval",
+   "sent": [
+    "amount",
+    "channel",
+    "idempotency_key",
+    "reason",
+    "subject"
+   ],
+   "missing_required": []
+  },
+  "kitchen_cutoffs": {
+   "tool": "kitchen_get_cutoffs",
+   "sent": [],
+   "missing_required": []
+  },
+  "kitchen_report": {
+   "tool": "kitchen_file_packing_report",
+   "sent": [
+    "idempotency_key",
+    "week"
+   ],
+   "missing_required": [
+    "summary"
+   ]
+  }
+ },
+ "cutoffs_parsed": {},
+ "cutoffs_tz": "Europe/Dublin",
+ "ids": {},
+ "reset": true
+}

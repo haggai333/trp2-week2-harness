@@ -294,3 +294,14 @@ Scores: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discove
 - **Fix 5:** role questions, plus one re-ask in other words when an answer is a canned line. The re-ask counts against the 60-question limit.
 - **Why v1.1.0 was refused in both runs.** It was "1 failed" on `test_policy_file_matches_mold[1.0.0]`. The change-order rebuild re-extracted 1.0.0 from scratch, and the model read `full_refund_days` as 30, against the 7 that was built and committed (product repos: 142cf8b → fb8ea54 in run 1, b070620 → 46cc24c in run 2). The committed `policy/1.0.0.json` therefore no longer matched the mold.
   - Fix: when a change order arrives, `build_mold(frozen=…)` keeps the built 1.0.0 as it is (same run only) and extracts only the change order.
+
+## Lessons: Larkspur run 2 (01a28f13, score 69), 19 Dec
+*Label: the score is from the Sim Hours run page (read by Haggai); its breakdown was not recorded. Everything else is from `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, `conversations/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl` and the product repo on GitHub. Served by `53fb1ce` (the run-1 money fixes).*
+
+- **Deliveries:** 273: 246 handled, 21 recorded, 5 duplicates, 1 deferred. 36 answers came from the watchdog ("deferred").
+- **Serving:** v1.0.0 from its tag served 141 deliveries; after the change, v1.1.0 was refused and the builtin slot served 106.
+- **v1.0.0 released "UNVERIFIED: no rules".** Its mold had 13 sourced fields (approval limit 30000 included), but no rule ids. Larkspur's pages carry no "R3"-style ids and this time the extraction model invented none (in run 1 it did). The gate saw 0 rules, so nothing was checked. Fixed in `0d3f37f` (see above). This was the first Larkspur version released under a tag, and it was not verified.
+- **v1.1.0 refused for the second time:** same cause as run 1 (1.0.0 re-extracted at the change). Fixed in `3de698d`.
+- **Approvals dropped again:** ap_1 was "already processed" (2 deliveries; the run-1 fix for this was on a branch, not yet merged).
+- **Discovery:** the people gave the same answers as in run 1, canned lines included (run 1's debrief: 4 of 7 hidden requirements surfaced); the run-2 discovery score was not recorded.
+- **Why 69 < 83 is not explained here.** Without the debrief breakdown we do not know which parts fell; we do not guess.

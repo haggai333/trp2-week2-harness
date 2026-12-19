@@ -110,3 +110,17 @@ function names are the places to check each statement; decisions D1-D17 with the
 6. `report_change_live` is sent after the switch.
 
 Traffic never stops. The longest wait for a delivery is the switch wait.
+
+## Larkspur runs 1 and 2: what changed and why
+
+Scores are from the Sim Hours run pages; causes are from the runs' own files (details in [DESIGN_NOTES.md](DESIGN_NOTES.md)).
+
+| between | change (commit) | why (run file) |
+|---|---|---|
+| run 1 → run 2 | money priced from the order's lines; duplicates merged and paid once; "€300.00 or more" read as an inclusive limit; credit-only rules refuse refunds; subscription lookup built from the real schema (`16abb82`, `8f6064b`, merged `53fb1ce`) | run 1 paid a whole box for one meal (LK-10), paid a duplicate twice (LK-15/16) and called `orders_get_subscription` with `{}` because the schema needs `subscription_id` (`deliveries/01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.jsonl`, `docs/world_tools_01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.json`) |
+| run 2 → run 3 | approvals deduped per run (`approval:<run>:<id>`); "never arrived" = one order-level refund (`4ebc3e0`) | run 1 recorded this run's ap_1..ap_5 as "already processed" (9 deliveries), run 2 did it again for ap_1 (2 deliveries) (`deliveries/` of both runs) |
+| run 2 → run 3 | with no rule ids, every sourced mold field is a rule; no rules while people answered is refused, not released UNVERIFIED (`0d3f37f`) | run 2 released v1.0.0 "UNVERIFIED: no rules" with 13 sourced fields (`molds/larkspur-pantry-01a28f13/mold.json`) |
+| run 2 → run 3 | a change order keeps the built 1.0.0 (`3de698d`) | in both runs the rebuild re-read `full_refund_days` as 30 (built: 7), so v1.1.0 failed its own product test and was never gated (product repos on GitHub: `142cf8b`→`fb8ea54`, `b070620`→`46cc24c`) |
+| run 2 → run 3 | watchdog answers "deferred" at 40 s instead of 50 s; a rule cited by its sentence maps to its field (LK-32); role questions and one re-ask on canned answers (`0d3f37f`) | run 1: 10 endpoint timeouts in the post-change burst, replies took 11-15 s; discovery 57 with 16 of 20 answers canned (`conversations/01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.jsonl`) |
+
+All merged in `08bcac0` before run 3.

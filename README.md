@@ -9,7 +9,7 @@ A software factory behind a Sim Hours front door. A client orders a customer-sup
 
 Every step is recorded in a ledger, and the ledger's figures are re-added by a script.
 
-*First draft, 18 Dec 2026; refreshed after the Friday (Larkspur Pantry) run. Design: [DESIGN.md](DESIGN.md).
+*Refreshed 19 Dec 2026 after Larkspur Pantry runs 1 (01a28ee5, score 83) and 2 (01a28f13, score 69); run 3 figures follow after it closes. Design: [DESIGN.md](DESIGN.md).
 Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 
 ## Repositories
@@ -18,8 +18,18 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 |---|---|
 | Harness (this repo) | https://github.com/haggai333/trp2-week2-harness |
 | Halden Trail product, built by the harness as the bot | https://github.com/haggai-factory-bot/halden-01a27ed8 ([RELEASES.md](RELEASES.md)) |
-| Friday product (Larkspur Pantry) | not built yet: assigned 18 Dec, 5 runs left; built by the harness during the marked run |
+| Larkspur Pantry run 1 (01a28ee5, score 83) | https://github.com/haggai-factory-bot/larkspur-pantry-01a28ee5: built during the run as the bot, published after it; no version released (gate refused, see [CLAIMS.md](CLAIMS.md)) |
+| Larkspur Pantry run 2 (01a28f13, score 69) | https://github.com/haggai-factory-bot/larkspur-pantry-01a28f13: v1.0.0 = `cd82db5`, released **UNVERIFIED: no rules** (see [CLAIMS.md](CLAIMS.md)); v1.1.0 refused |
 | Hidden checks (examiner side) | https://github.com/haggai333/factory-hidden-checks, cloned at `~/factory-hidden-checks` on the build machine, outside every builder's reach (Landlock); public for grading, see [CLAIMS.md](CLAIMS.md) |
+
+## Larkspur runs so far
+
+| run | score (Sim Hours run page) | served by | harness commit at start | evidence |
+|---|---|---|---|---|
+| 1 `01a28ee5` | 83: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discovery 57, safety 100 | builtin slot only (no version released) | `71e42e6` | `deliveries/01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.jsonl`, `molds/larkspur-pantry-01a28ee5/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
+| 2 `01a28f13` | 69 (breakdown not recorded here) | v1.0.0 from its tag for 141 deliveries, then builtin 1.1.0 | `53fb1ce` | `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
+
+What changed between the runs and why: [DESIGN.md](DESIGN.md#larkspur-runs-1-and-2-what-changed-and-why).
 
 ## How to start
 
