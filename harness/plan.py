@@ -178,6 +178,21 @@ def credit_only(rule_text: str) -> bool:
     return bool(CREDIT_ONLY.search(rule_text or "")) and not re.search(r"\brefund", rule_text or "", re.I)
 
 
+def _plain(s: str) -> str:
+    return re.sub(r"[^a-z0-9€$£.]+", " ", (s or "").lower()).strip(" .")
+
+
+def rule_by_sentence(cited: str, ctx: dict) -> str | None:
+    """A rule cited by its sentence ("Missing items are refunded to the card") instead of its id: the ONE mold rule
+    whose quote is that sentence (or contains it, or is contained in it, at least 4 words). None when 0 or 2+ match."""
+    c = _plain(cited)
+    if len(c.split()) < 4:
+        return None
+    hits = {n for n, q in (ctx.get("rule_quotes") or {}).items()
+            if q and (c == _plain(q) or c in _plain(q) or (_plain(q) in c and len(_plain(q).split()) >= 4))}
+    return next(iter(hits)) if len(hits) == 1 else None
+
+
 def _words(s: str) -> set[str]:
     return {w.rstrip("s") for w in re.findall(r"[a-z]+", (s or "").lower()) if len(w) > 2}
 
@@ -298,6 +313,8 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
         if t in ("reply", "set_status", "request_approval"):
             continue          # reply/status come from the plan's fields; approval is decided by code below
         rule = str(a.get("rule") or "").strip()
+        if rules and rule not in rules:
+            rule = rule_by_sentence(rule, ctx) or rule       # LK-32: the model cited the rule's sentence, not its id
         if rules and rule not in rules:
             problems.append(f"action {i} ({t}) cites {rule!r}, not a rule in the mold")
         act = Act(type=t, rule=rule, reason=str(a.get("reason") or "")[:300])
@@ -594,8 +611,10 @@ def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = N
             citable.add(str(x["rule"]))
         src = "default: " + str(x.get("reason") or "") if x.get("source") == "DEFAULT" else f"\"{x.get('quote', '')}\""
         rules_view.append(f"- {n} = {json.dumps(x.get('value'))} [{x.get('rule') or '-'}] {src}"[:400])
-    rule_texts = {}
+    rule_texts, rule_quotes = {}, {}
     for n, x in f.items():
+        if x.get("source") != "DEFAULT" and x.get("quote"):
+            rule_quotes[str(x.get("rule") or n) if x.get("rule") and str(x["rule"]) in citable else n] = str(x["quote"])
         v = x.get("value")
         txt = v if isinstance(v, str) and v.strip() else str(x.get("quote") or "")
         rule_texts[n] = txt
@@ -612,7 +631,7 @@ def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = N
         tz = None
     limit = val("approval_limit_cents")
     lq = str((f.get("approval_limit_cents") or {}).get("quote") or "")
-    return {"approval_inclusive": bool(AT_OR_ABOVE.search(lq)), "rule_texts": rule_texts, "rules_view": rules_view, "rules": citable, "tz": tz,
+    return {"approval_inclusive": bool(AT_OR_ABOVE.search(lq)), "rule_texts": rule_texts, "rule_quotes": rule_quotes, "rules_view": rules_view, "rules": citable, "tz": tz,
             "approval_limit_cents": int(limit) if isinstance(limit, int) and not isinstance(limit, bool) else 0,
             "approval_channel": (str(val("approval_channel")).lstrip("#") if val("approval_channel") else None),
             "signature": val("reply_signature")}

@@ -284,3 +284,11 @@ Scores: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discove
 - It has no release tags: the gate refused v1.0.0 (rules R3, R5, R9 had no check) and v1.1.0 (1 product test failed), so serving used the builtin policy.
 - Publishing it will push the repo and its issues, but write no RELEASES.md line, because no version was released.
 - Run 2 (01a28f13) released v1.0.0, but "UNVERIFIED: no rules": its mold had no rule ids, so the gate had nothing to check.
+
+**Follow-up on `fix/run1-cases` (19 Dec, before run 3)**
+- **Run 2 (01a28f13) released "UNVERIFIED: no rules".** The money-quote check did not cause it: its mold had 13 sourced fields, including `approval_limit_cents` = 30000 from "€300.00 or more". Rules came only from "R3"-style ids, which Larkspur's policy pages do not carry, or from ids the extraction model invents, which it did in run 1 and did not in run 2.
+  - Fix: with no rule ids at all, every sourced field is a rule named after the field (run 1's mold gives 14, run 2's 13).
+  - A mold with no rules while discovery got real answers is refused as a bug signal. "UNVERIFIED" remains only for a mold built from no answers.
+- **Fix 3:** a rule cited by its sentence is mapped to the one mold field whose quote it is (4+ words; LK-32).
+- **Fix 4:** the watchdog answers at 40 s.
+- **Fix 5:** role questions, plus one re-ask in other words when an answer is a canned line. The re-ask counts against the 60-question limit.

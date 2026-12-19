@@ -33,4 +33,5 @@ for d in (LOGS, DOCS, CONVERSATIONS, DELIVERIES, MOLDS, LEDGER, PRODUCTS):
 
 SECRETS = [s for s in (RELAY_KEY, GROQ_API_KEY, GEMINI_API_KEY) if s]
 
-WATCHDOG_S = 50.0   # a deliver not finished this many seconds after sent_at is answered "deferred"; work continues
+WATCHDOG_S = 40.0   # a deliver not finished this many seconds after sent_at is answered "deferred"; work continues.
+                    # 40 s, not 50: run 01a28ee5 answered at 50 s but endpoint_reply took 11-15 s under load -> past 60 s

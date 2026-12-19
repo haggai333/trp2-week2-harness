@@ -221,6 +221,15 @@ def money_in_quote(quote: str) -> set[int]:
     return out
 
 
+STOCK = re.compile(r"^\s*(at \d{1,2}:\d{2}:|ask me about\b|i only know about\b|that'?s for \w+|nothing comes to mind)"
+                   r"|ask me about anything specific", re.I)
+
+
+def stock_answer(text: str) -> bool:
+    """A person's canned line instead of an answer ("Ask me about refunds…", "At 09:00: …")."""
+    return bool(STOCK.search(text or ""))
+
+
 def value_supported(name: str, value, quote: str) -> bool:
     """A model may not invent a value: numbers must be in the quote, most words of a text value too."""
     q = _norm(quote)

@@ -25,9 +25,12 @@ def mold(rules=True):
              rejected_proposals=[], not_rules=[])
     from harness import mold as M
     M._resolve_defaults(m["versions"]["1.0.0"]["fields"], [], [])           # as discovery does for unstated fields
-    if not rules:
+    if rules == "ids":                                   # sourced fields, but no rule ids (Larkspur run 01a28f13)
         for f in m["versions"]["1.0.0"]["fields"].values():
             f["rule"] = ""
+    elif not rules:                                      # nothing sourced at all: truly no rules
+        for f in m["versions"]["1.0.0"]["fields"].values():
+            f.update(rule="", source="DEFAULT", reason=f.get("reason") or "not stated")
     return m
 
 
@@ -210,3 +213,26 @@ async def test_the_factory_records_planted_bugs_for_a_released_generic_product(c
     A._planted_bugs(PID)
     assert (config.LEDGER / f"planted_bugs_{PID}.md").exists()
     assert any("PLANTED BUGS" in r.message and "7/7 caught" in r.message for r in caplog.records)
+
+
+def test_sourced_fields_without_rule_ids_become_rules_named_after_the_field():
+    """Run 01a28f13 released 'UNVERIFIED: no rules' with 13 sourced fields: rule ids are not a field's only rule."""
+    m = mold(rules="ids")
+    ids = [r["id"] for r in G.mold_rules(m, "1.0.0")]
+    assert "approval_limit_cents" in ids and "skip_before_cutoff" in ids and len(ids) >= 6
+    assert all(r["text"].startswith(r["id"] + " = ") for r in G.mold_rules(m, "1.0.0"))
+
+
+async def test_no_rules_although_people_answered_is_refused_not_unverified(cdir, tmp_path):
+    conv = tmp_path / "conv.jsonl"                        # an absolute path: config.ROOT / it is the path itself
+    conv.write_text("\n".join(json.dumps(r) for r in [
+        {"persona_id": "policy", "question": "policy_read(x)", "answer": {"page": {"text": "Some page."}}},
+        {"persona_id": "aoife", "question": "Approval?", "answer": {"reply": "Refunds of €300.00 or more need my approval."}},
+        {"persona_id": "roisin", "question": "Person?", "answer": {"reply": "At 09:00: Sunday evenings are busy."}}]))
+    m = mold(rules=False)
+    m["built_from"] = {"conversation": str(conv)}
+    assert G.discovery_answers(m) == 1                    # the stock line does not count
+    r = await build(m, functools.partial(EX.write_checks, ask=stub()))
+    rec = gate_record()
+    assert not r["released"] and not rec["release"] and rec["unverified"] == "no rules"
+    assert "although discovery got 1 real answers" in rec["why"]

@@ -253,3 +253,36 @@ def test_approval_ids_are_deduplicated_per_run_not_across_runs():
         assert r2["status"] == "duplicate" and calls == ["ap_2"]
     finally:
         GD.approval_generic = orig
+
+
+# ---------------------------------------------------------------------------------------------- run-1 debrief (2)
+def test_the_real_limit_quotes_of_runs_1_and_2_are_accepted():
+    # run 1 L7 / run 2 L7 (Aoife) and run 1's change order C1, word for word
+    assert M.value_supported("approval_limit_cents", 30000, "Refunds of €300.00 or more need my approval")
+    assert M.value_supported("approval_limit_cents", 2000, "refunds for missing items over €20 need Aoife's approval")
+    over20 = {"versions": {"1.0.0": {"fields": {"approval_limit_cents": {
+        "value": 2000, "rule": "", "source": "change_order:x#C1", "reason": "change",
+        "quote": "refunds for missing items over €20 need Aoife's approval"}}}}}
+    assert not P.context(over20, "1.0.0", [])["approval_inclusive"]          # "over" = strictly above
+
+
+def test_a_rule_cited_by_its_sentence_is_mapped_to_the_mold_rule():
+    """LK-32: the model cited 'Missing items are refunded to the card' instead of the rule's name."""
+    mold = {"versions": {"1.0.0": {"fields": {
+        "missing_item_refund_destination": {"value": "card", "rule": "", "source": "conversation:c#L13",
+                                            "quote": "Missing items are refunded to the card", "reason": "aoife"},
+        "missing_or_damaged_refund_destination": {"value": "card", "rule": "", "source": "policy:changes",
+                                                  "quote": "refunded to your card", "reason": "page"}}}}}
+    cx = P.context(mold, "1.0.0", [])
+    cx.update({k: v for k, v in ctx().items() if k in ("schemas", "aliases", "approval_channel")})
+    plan = {"actions": [{"type": "refund", "rule": "Missing items are refunded to the card", "order_id": "O",
+                         "line_id": "meal", "amount_cents": 1250}], "reply": "Refunded.", "status": "solved"}
+    c = P.validate(plan, facts(LKO), cx)
+    assert not c.problems and c.actions[0].rule == "missing_item_refund_destination"
+    plan["actions"][0]["rule"] = "refunded"                                   # too short to be a sentence: refused
+    assert P.validate(plan, facts(LKO), cx).hand_to_person
+
+
+def test_watchdog_answers_at_40_seconds():
+    from harness import config
+    assert config.WATCHDOG_S == 40.0

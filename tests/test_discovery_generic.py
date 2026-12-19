@@ -165,3 +165,33 @@ async def test_no_fallback_when_answers_are_quick():
     st = _tracking(w)
     res = await D.run_generic_discovery(w, RUN, "order-1", BRIEF, deadline_s=60)
     assert res["serial_fallback"] is None and max(st["log"]) == D.PARALLEL
+
+
+def test_role_questions_are_planned_and_a_stock_answer_is_asked_once_more():
+    q = D.plan(BRIEF, [], D.People(BRIEF))
+    topics = [x["topic"] for x in q]
+    assert topics.count("own_area") == len(D.People(BRIEF).items)              # each person, their own area
+    assert {"account_types", "never_arrived", "always_me", "deadlines"} <= set(topics)
+    assert len(q) <= 60
+    from harness.mold import stock_answer
+    for s in ["At 09:00: Sunday evenings bring the most tickets.", "Ask me about refunds, credits or invoices.",
+              "We want every customer sorted the same day. Ask me about anything specific."]:
+        assert stock_answer(s)
+    assert not stock_answer("Refunds of €300.00 or more need my approval in #accounts before money moves.")
+
+
+async def test_a_stock_line_gets_one_reask_within_the_question_limit():
+    w = FakeLarkspur()
+    orig = w._answer
+
+    def stocky(tool, a):
+        if tool == "ask_person" and a["person"] == "maya":
+            return {"reply": "At 09:00: Sunday evenings bring the most tickets."}
+        return orig(tool, a)
+    w._answer = stocky
+    res = await D.run_generic_discovery(w, RUN, "order-1", BRIEF, deadline_s=60)
+    qs = asks(w)
+    maya = [q for p, q in qs if p == "maya"]
+    reasks = [q for q in maya if q.startswith("Sorry, to be specific:")]
+    assert reasks and len(reasks) == len([q for q in maya if not q.startswith("Sorry")])   # one re-ask each, no more
+    assert res["asked"] == len(qs) <= 60

@@ -18,7 +18,7 @@ function names are the places to check each statement; decisions D1-D17 with the
 
 - **One topic per question** (`harness/discovery_generic.py`, D17). Halden runs 2-3 showed that people answer short, one-topic questions in the shop's own words. Questions are planned in this order:
   1. one per policy section, in the page's words, sent to the person whose role fits what the section says;
-  2. the topics every desk needs: approval limit and channel, what goes to a person, cutoffs and time zone, refunds and credits, success measure, reports and where they go, errors and retries, duplicates, test mode, signature, and to every person "anything a new system usually gets wrong here?";
+  2. the topics every desk needs: approval limit and channel, what goes to a person, cutoffs and time zone, refunds and credits, success measure, reports and where they go, errors and retries, duplicates, test mode, signature; role questions (to every person: how they handle requests in their area, with the exceptions; then other account types, orders that never arrived, what must always come to the approver, deadlines with day, time and time zone); and to every person "anything a new system usually gets wrong here?". A canned answer ("Ask me about…", "At 09:00: …") is asked once more in other words, within the question limit;
   3. each person's suggested questions.
 - **Follow-ups come next:** "ask X" sends the question to X; an amount at a limit, a time without a time zone, an unnamed channel, an exception or a number each get one follow-up.
 - **Shop facts known in advance** (`config/shops.json`): for Larkspur Pantry the time zone Europe/Dublin, role hints for Roisin, Declan, Aoife and Tomas, and 60 questions. The configured time zone wins over what the mold read.
@@ -87,7 +87,7 @@ function names are the places to check each statement; decisions D1-D17 with the
   - every check passed, and money checks ran twice with the same amounts and idempotency keys;
   - no confirmed examiner contradiction was found (a block needs a second examiner, D9).
   
-  Zero checks with rules means refused. A mold with no rules is released but recorded as `UNVERIFIED: no rules`. Records are in `ledger/gate_<product>.jsonl`.
+  Zero checks with rules means refused. When no rule ids exist at all, every sourced mold field is a rule named after the field (`gate.mold_rules`). A mold with no rules is released as `UNVERIFIED: no rules` only when discovery got no real answers; if people did answer, no rules is a bug signal and the version is refused. Records are in `ledger/gate_<product>.jsonl`.
 - **Planted bugs** are recorded in `ledger/planted_bugs*.md`. They run automatically after a generic product is released.
 
 ## 5. Deployment and traffic
