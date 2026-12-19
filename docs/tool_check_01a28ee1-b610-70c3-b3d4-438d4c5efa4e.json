@@ -1,0 +1,146 @@
+{
+ "view": {
+  "factory": "view",
+  "app": null
+ },
+ "ask_person": {
+  "factory": "ask_person",
+  "app": null
+ },
+ "practice_reset": {
+  "factory": "practice_reset",
+  "app": null
+ },
+ "mark_build_complete": {
+  "factory": "mark_build_complete",
+  "app": null
+ },
+ "report_change_live": {
+  "factory": "report_change_live",
+  "app": null
+ },
+ "policy_list": {
+  "factory": null,
+  "app": null
+ },
+ "policy_read": {
+  "factory": null,
+  "app": null
+ },
+ "get_ticket": {
+  "factory": "helpdesk_get_ticket",
+  "app": "helpdesk_get_ticket"
+ },
+ "reply": {
+  "factory": "helpdesk_reply",
+  "app": "helpdesk_reply"
+ },
+ "note": {
+  "factory": null,
+  "app": null
+ },
+ "set_status": {
+  "factory": "helpdesk_set_status",
+  "app": "helpdesk_set_status"
+ },
+ "customer_returns": {
+  "factory": null,
+  "app": null
+ },
+ "get_order": {
+  "factory": "payments_get",
+  "app": "payments_get"
+ },
+ "find_orders": {
+  "factory": null,
+  "app": null
+ },
+ "refund": {
+  "factory": "payments_refund",
+  "app": "payments_refund"
+ },
+ "store_credit": {
+  "factory": "payments_issue_credit",
+  "app": "payments_issue_credit"
+ },
+ "replacement": {
+  "factory": null,
+  "app": null
+ },
+ "label": {
+  "factory": null,
+  "app": null
+ },
+ "exchange": {
+  "factory": null,
+  "app": null
+ },
+ "request_approval": {
+  "factory": "teamchat_request_approval",
+  "app": "teamchat_request_approval"
+ },
+ "get_approval": {
+  "factory": "teamchat_get_approval",
+  "app": "teamchat_get_approval"
+ },
+ "post": {
+  "factory": "teamchat_post",
+  "app": "teamchat_post"
+ },
+ "search_tickets": {
+  "factory": "helpdesk_search",
+  "app": "helpdesk_search"
+ },
+ "merge": {
+  "factory": "helpdesk_merge",
+  "app": "helpdesk_merge"
+ },
+ "orders_get": {
+  "factory": null,
+  "app": null
+ },
+ "orders_search": {
+  "factory": null,
+  "app": null
+ },
+ "orders_update_address": {
+  "factory": null,
+  "app": null
+ },
+ "get_subscription": {
+  "factory": null,
+  "app": null
+ },
+ "subscription_skip": {
+  "factory": null,
+  "app": null
+ },
+ "subscription_pause": {
+  "factory": null,
+  "app": null
+ },
+ "subscription_cancel": {
+  "factory": null,
+  "app": null
+ },
+ "subscription_swap": {
+  "factory": null,
+  "app": null
+ },
+ "payments_get": {
+  "factory": "payments_get",
+  "app": "payments_get"
+ },
+ "credit": {
+  "factory": "payments_issue_credit",
+  "app": "payments_issue_credit"
+ },
+ "kitchen_cutoffs": {
+  "factory": null,
+  "app": null
+ },
+ "kitchen_report": {
+  "factory": null,
+  "app": null
+ }
+}

@@ -1,0 +1,266 @@
+{
+ "mold_format": 2,
+ "shop": "factory-contract-check",
+ "product_id": "contract-check-shop-01a28ee1",
+ "run_id": "01a28ee1-b610-70c3-b3d4-438d4c5efa4e",
+ "built_from": {
+  "brief": "docs/brief_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json",
+  "conversation": "conversations/01a28ee1-b610-70c3-b3d4-438d4c5efa4e.jsonl",
+  "order": "docs/order_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json",
+  "change_order": "docs/change_order_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json"
+ },
+ "built_at": "2026-12-19T15:19:00Z",
+ "versions": {
+  "1.0.0": {
+   "fields": {
+    "full_refund_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no full-refund window stated; 30 days is the harness's assumption and is flagged as an open question"
+    },
+    "holiday_full_refund_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no separate holiday window stated, so it equals the full-refund window"
+    },
+    "late_window_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no late-return window stated, so nothing is accepted after the full-refund window"
+    },
+    "late_credit_bonus_pct": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no bonus on late-return credit stated, so none is added"
+    },
+    "label_fee_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no return label fee stated, so none is deducted"
+    },
+    "missing_parts_pct": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no deduction for missing parts stated, so none is made"
+    },
+    "defect_days": {
+     "rule": "",
+     "value": 30,
+     "source": "DEFAULT",
+     "reason": "no defect cover period stated, so defects are covered only inside the full-refund window"
+    },
+    "approval_limit_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no approval limit stated, so every refund or credit waits for a person's approval (the safe choice)"
+    },
+    "returns_limit_90d": {
+     "rule": "",
+     "value": 999,
+     "source": "DEFAULT",
+     "reason": "no repeat-return limit stated, so repeat returns are not sent to a person for that reason"
+    },
+    "restocking_fee_cents": {
+     "rule": "",
+     "value": 0,
+     "source": "DEFAULT",
+     "reason": "no restocking fee stated, so none is charged"
+    },
+    "holiday_window": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no holiday window stated, so every delivery uses the full-refund window"
+    },
+    "approval_channel": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no approval channel stated: approvals cannot be requested, so money above the limit goes to a person"
+    },
+    "to_person_triggers": {
+     "rule": "",
+     "value": [],
+     "source": "DEFAULT",
+     "reason": "no hand-to-a-person rule stated; the desk still sends what it cannot decide to a person"
+    },
+    "reply_signature": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no signature stated; replies are signed with the shop's name from the brief"
+    },
+    "shop_timezone": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no time zone stated: deadlines with an explicit offset are used as given; others are taken as UTC"
+    },
+    "summary_channel": {
+     "rule": "",
+     "value": null,
+     "source": "DEFAULT",
+     "reason": "no summary channel stated: daily summaries are recorded and returned, not posted"
+    },
+    "money_unit": {
+     "rule": "",
+     "value": "integer US cents",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; the world's tool schemas take integer minor units, so all money is cents"
+    },
+    "retry_on_503": {
+     "rule": "",
+     "value": "retry after 1, 2, 4, 8 s with the same idempotency key",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; the harness retries with backoff and never changes the idempotency key"
+    },
+    "duplicates": {
+     "rule": "",
+     "value": "dedupe deliver on request_id, webhooks on webhook-id and approval_id",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; resends happen, so every entry point is deduped"
+    },
+    "idempotency_key": {
+     "rule": "",
+     "value": "{run_id}:{ticket_id}:{line_id}:{action}",
+     "source": "DEFAULT",
+     "reason": "not stated by a person; one key per logical money call, built once and reused on every retry"
+    }
+   }
+  },
+  "1.1.0": {
+   "inherits": "1.0.0",
+   "inherits_source": "change_order:docs/change_order_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json",
+   "inherits_reason": "DEFAULT: the change order does not say the rest is unchanged; unchanged fields are kept",
+   "effective_from": "2026-01-05T09:02:30Z",
+   "fields": {
+    "refund_post_channel": {
+     "rule": "",
+     "value": "#approvals",
+     "source": "change_order:docs/change_order_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json",
+     "quote": "post every refund in #approvals",
+     "reason": "change order says it. Specifies channel where refunds are posted"
+    },
+    "approval_channel": {
+     "rule": "",
+     "value": "approvals",
+     "source": "change_order:docs/change_order_01a28ee1-b610-70c3-b3d4-438d4c5efa4e.json",
+     "quote": "post every refund in #approvals",
+     "reason": "change order says it. specifies channel for posting refunds"
+    }
+   }
+  }
+ },
+ "open_questions": [
+  {
+   "field": "full_refund_days",
+   "question": "confirm full_refund_days = 30",
+   "source": "DEFAULT"
+  },
+  {
+   "field": null,
+   "source": "DEFAULT",
+   "question": "does the rest of the policy stay the same?"
+  }
+ ],
+ "rejected_proposals": [],
+ "not_rules": [
+  "**Contract check** (does not use a graded attempt).",
+  "A handful of test orders.",
+  "Ask me anything.",
+  "At 09:00: The test shop gets a handful of orders a day.",
+  "Sim Hours calls every tool of your harness once: `submit_order`, `order_status`, a normal `deliver`, the same request id twice, a change order, a delivery after the change and a scheduled job.",
+  "Skip questions if you like, call `mark_build_complete` with a stub release, then answer the five virtual minutes of deliveries.",
+  "The debrief is a pass/fail table per contract rule.",
+  "This is a quick check of your harness."
+ ],
+ "extracted_by": [
+  {
+   "version": "1.0.0",
+   "pass": "sentences",
+   "sentences": 8,
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.266793621,
+    "prompt_tokens": 1192,
+    "prompt_time": 0.028202963,
+    "completion_tokens": 333,
+    "completion_time": 0.469534383,
+    "total_tokens": 1525,
+    "total_time": 0.497737346,
+    "completion_tokens_details": {
+     "reasoning_tokens": 210
+    }
+   },
+   "elapsed_s": 1.86
+  },
+  {
+   "version": "1.0.0",
+   "pass": "code fields",
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.017546964,
+    "prompt_tokens": 2614,
+    "prompt_time": 0.002357853,
+    "completion_tokens": 529,
+    "completion_time": 0.886721588,
+    "total_tokens": 3143,
+    "total_time": 0.889079441,
+    "prompt_tokens_details": {
+     "cached_tokens": 1280
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 514
+    }
+   },
+   "elapsed_s": 1.1
+  },
+  {
+   "version": "1.1.0",
+   "pass": "sentences",
+   "sentences": 1,
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.267422266,
+    "prompt_tokens": 1230,
+    "prompt_time": 0.029277122,
+    "completion_tokens": 412,
+    "completion_time": 0.538405976,
+    "total_tokens": 1642,
+    "total_time": 0.567683098,
+    "completion_tokens_details": {
+     "reasoning_tokens": 345
+    }
+   },
+   "elapsed_s": 1.23
+  },
+  {
+   "version": "1.1.0",
+   "pass": "code fields",
+   "model": "groq/openai/gpt-oss-120b",
+   "usage": {
+    "queue_time": 0.017293546,
+    "prompt_tokens": 1629,
+    "prompt_time": 0.003096837,
+    "completion_tokens": 544,
+    "completion_time": 0.809312109,
+    "total_tokens": 2173,
+    "total_time": 0.812408946,
+    "prompt_tokens_details": {
+     "cached_tokens": 1024
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 484
+    }
+   },
+   "elapsed_s": 1.23
+  }
+ ]
+}

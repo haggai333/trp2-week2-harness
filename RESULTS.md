@@ -76,6 +76,43 @@ Total: 21 entries, 7653 tokens in, 2231 tokens out, 17.277 s, list price $0.0025
 | 1.0.0 | 1 | 2.283 | 2.283 | 1 | 0 | 1227 | 413 | $0.000698 | $0.000000 |
 | 1.1.0 | 2 | 3.671 | 7.339 | 1 | 0 | 1284 | 111 | unknown | $0.000000 |
 
+## contract-check-shop-01a28ee1
+
+Total: 21 entries, 6365 tokens in, 3054 tokens out, 30.997 s, list price $0.004222, billed $0.000000 (from `ledger/contract-check-shop-01a28ee1.jsonl`).
+
+**Per stage** (from `ledger/contract-check-shop-01a28ee1.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| analyse | 6 | 5385 | 2381 | 5.985 | $0.003468 | $0.000000 |
+| deliver | 3 | 778 | 508 | 22.481 | $0.000661 | $0.000000 |
+| evaluate | 2 | 0 | 0 | 1.150 | $0.000000 | $0.000000 |
+| gate | 2 | 202 | 165 | 1.285 | $0.000094 | $0.000000 |
+| implement | 4 | 0 | 0 | 0.096 | $0.000000 | $0.000000 |
+| plan | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+| release | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+
+**Per version** (from `ledger/contract-check-shop-01a28ee1.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| 1.0.0 | 10 | 2954 | 1843 | 12.266 | $0.002283 | $0.000000 |
+| 1.1.0 | 11 | 3411 | 1211 | 18.731 | $0.001938 | $0.000000 |
+
+**Per change order ('-' = no change order)** (from `ledger/contract-check-shop-01a28ee1.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| - | 10 | 2954 | 1843 | 12.266 | $0.002283 | $0.000000 |
+| check-change-1 | 11 | 3411 | 1211 | 18.731 | $0.001938 | $0.000000 |
+
+**Per delivery** (from `ledger/contract-check-shop-01a28ee1.jsonl`, stage `deliver`)
+
+| version | deliveries | mean time s | max time s | model calls | model errors | tokens in | tokens out | list price | billed |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 1.0.0 | 1 | 7.905 | 7.905 | 1 | 0 | 428 | 418 | $0.000438 | $0.000000 |
+| 1.1.0 | 2 | 7.288 | 14.572 | 2 | 1 | 350 | 90 | $0.000222 | $0.000000 |
+
 ## halden-01a27ed8
 
 Total: 18 entries, 8224 tokens in, 9753 tokens out, 36.769 s, list price $0.008592 + 1 unknown, billed $0.000000 (from `ledger/halden-01a27ed8.jsonl`).
@@ -109,6 +146,119 @@ Total: 18 entries, 8224 tokens in, 9753 tokens out, 36.769 s, list price $0.0085
 
 No deliveries recorded in the ledger for this product (built offline or not yet served).
 
+## larkspur-pantry-01a28ee5
+
+Total: 329 entries, 557953 tokens in, 46189 tokens out, 8891.393 s, list price $0.040390 + 240 unknown, billed $0.000000 (from `ledger/larkspur-pantry-01a28ee5.jsonl`).
+
+**Per stage** (from `ledger/larkspur-pantry-01a28ee5.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| analyse | 7 | 8344 | 5587 | 23.168 | $0.004226 + 3 unknown | $0.000000 |
+| deliver | 311 | 539916 | 24448 | 8837.215 | $0.025820 + 237 unknown | $0.000000 |
+| evaluate | 2 | 0 | 0 | 0.994 | $0.000000 | $0.000000 |
+| examine | 2 | 9433 | 15653 | 28.548 | $0.009903 | $0.000000 |
+| gate | 1 | 260 | 501 | 1.354 | $0.000442 | $0.000000 |
+| implement | 4 | 0 | 0 | 0.114 | $0.000000 | $0.000000 |
+| plan | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+
+**Per version** (from `ledger/larkspur-pantry-01a28ee5.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| 1.0.0 | 151 | 269924 | 30774 | 782.277 | $0.030341 + 109 unknown | $0.000000 |
+| 1.1.0 | 178 | 288029 | 15415 | 8109.116 | $0.010049 + 131 unknown | $0.000000 |
+
+**Per change order ('-' = no change order)** (from `ledger/larkspur-pantry-01a28ee5.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| - | 152 | 272792 | 32910 | 793.855 | $0.034262 + 109 unknown | $0.000000 |
+| larkspur-change-1 | 177 | 285161 | 13279 | 8097.538 | $0.006128 + 131 unknown | $0.000000 |
+
+**Per delivery** (from `ledger/larkspur-pantry-01a28ee5.jsonl`, stage `deliver`)
+
+| version | deliveries | mean time s | max time s | model calls | model errors | tokens in | tokens out | list price | billed |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 1.0.0 | 141 | 5.295 | 19.354 | 140 | 0 | 257431 | 11672 | unknown | $0.000000 |
+| 1.1.0 | 170 | 47.592 | 215.031 | 138 | 0 | 282485 | 12776 | unknown | $0.000000 |
+
+## larkspur-pantry-01a28f13
+
+Total: 264 entries, 437056 tokens in, 33954 tokens out, 4893.771 s, list price $0.026532 + 191 unknown, billed $0.000000 (from `ledger/larkspur-pantry-01a28f13.jsonl`).
+
+**Per stage** (from `ledger/larkspur-pantry-01a28f13.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| analyse | 6 | 6706 | 5705 | 16.480 | $0.005220 + 2 unknown | $0.000000 |
+| deliver | 247 | 424796 | 15333 | 4851.811 | $0.015717 + 189 unknown | $0.000000 |
+| evaluate | 2 | 0 | 0 | 1.104 | $0.000000 | $0.000000 |
+| examine | 1 | 5242 | 12028 | 22.953 | $0.005221 | $0.000000 |
+| gate | 1 | 312 | 888 | 1.339 | $0.000373 | $0.000000 |
+| implement | 4 | 0 | 0 | 0.084 | $0.000000 | $0.000000 |
+| plan | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+| release | 1 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+
+**Per version** (from `ledger/larkspur-pantry-01a28f13.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| 1.0.0 | 150 | 278705 | 16858 | 979.362 | $0.021311 + 114 unknown | $0.000000 |
+| 1.1.0 | 114 | 158351 | 17096 | 3914.409 | $0.005221 + 77 unknown | $0.000000 |
+
+**Per change order ('-' = no change order)** (from `ledger/larkspur-pantry-01a28f13.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| - | 151 | 283947 | 28886 | 1002.315 | $0.026532 + 114 unknown | $0.000000 |
+| larkspur-change-1 | 113 | 153109 | 5068 | 3891.456 | $0.000000 + 77 unknown | $0.000000 |
+
+**Per delivery** (from `ledger/larkspur-pantry-01a28f13.jsonl`, stage `deliver`)
+
+| version | deliveries | mean time s | max time s | model calls | model errors | tokens in | tokens out | list price | billed |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 1.0.0 | 141 | 6.875 | 51.018 | 141 | 3 | 274323 | 10509 | unknown | $0.000000 |
+| 1.1.0 | 106 | 36.627 | 154.310 | 75 | 0 | 150473 | 4824 | unknown | $0.000000 |
+
+## larkspur-pantry-01a28f5a
+
+Total: 267 entries, 187259 tokens in, 26800 tokens out, 30586.128 s, list price $0.047849 + 38 unknown, billed $0.000000 (from `ledger/larkspur-pantry-01a28f5a.jsonl`).
+
+**Per stage** (from `ledger/larkspur-pantry-01a28f5a.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| analyse | 6 | 7220 | 8601 | 19.267 | $0.007485 + 1 unknown | $0.000000 |
+| deliver | 248 | 170116 | 8340 | 30533.619 | $0.029882 + 37 unknown | $0.000000 |
+| evaluate | 2 | 0 | 0 | 1.042 | $0.000000 | $0.000000 |
+| examine | 2 | 9394 | 9139 | 30.027 | $0.010133 | $0.000000 |
+| gate | 2 | 529 | 720 | 2.089 | $0.000349 | $0.000000 |
+| implement | 4 | 0 | 0 | 0.084 | $0.000000 | $0.000000 |
+| plan | 2 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+| release | 1 | 0 | 0 | 0.000 | $0.000000 | $0.000000 |
+
+**Per version** (from `ledger/larkspur-pantry-01a28f5a.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| 1.0.0 | 92 | 182972 | 19556 | 1593.420 | $0.042271 + 38 unknown | $0.000000 |
+| 1.1.0 | 175 | 4287 | 7244 | 28992.708 | $0.005577 | $0.000000 |
+
+**Per change order ('-' = no change order)** (from `ledger/larkspur-pantry-01a28f5a.jsonl`)
+
+| | entries | tokens in | tokens out | time s | list price | billed |
+|---|---:|---:|---:|---:|---|---|
+| - | 93 | 184309 | 24659 | 1599.612 | $0.044336 + 38 unknown | $0.000000 |
+| larkspur-change-1 | 174 | 2950 | 2141 | 28986.516 | $0.003513 | $0.000000 |
+
+**Per delivery** (from `ledger/larkspur-pantry-01a28f5a.jsonl`, stage `deliver`)
+
+| version | deliveries | mean time s | max time s | model calls | model errors | tokens in | tokens out | list price | billed |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 1.0.0 | 83 | 18.737 | 261.078 | 80 | 1 | 170116 | 8340 | unknown | $0.000000 |
+| 1.1.0 | 165 | 175.627 | 226.063 | 0 | 0 | 0 | 0 | $0.000000 | $0.000000 |
+
 ## Budget per run
 
 From the product ledgers (`ledger/<product>.jsonl`, every entry of the run: factory stages and deliveries) and the cap in `config/budget.json` ($3.00 per run). Cost per delivery = the run's whole cost / its deliveries. Remaining = cap - billed.
@@ -118,6 +268,10 @@ From the product ledgers (`ledger/<product>.jsonl`, every entry of the run: fact
 | 01a27ed8-f4c2-753f-b3d9-7fac4b73a445 | 18 | 0 | $0.008592 + 1 unknown | $0.000000 | - | - | $3.00 | $3.000000 |
 | 01a287d3-2827-72cb-bc16-0d34312034ef | 21 | 3 | $0.003237 + 2 unknown | $0.000000 | $0.001079 + unknown | $0.000000 | $3.00 | $3.000000 |
 | 01a287f1-6412-76b7-8367-7c768441a666 | 21 | 3 | $0.002588 + 3 unknown | $0.000000 | $0.000863 + unknown | $0.000000 | $3.00 | $3.000000 |
+| 01a28ee1-b610-70c3-b3d4-438d4c5efa4e | 21 | 3 | $0.004222 | $0.000000 | $0.001407 | $0.000000 | $3.00 | $3.000000 |
+| 01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a | 329 | 311 | $0.040390 + 240 unknown | $0.000000 | $0.000130 + unknown | $0.000000 | $3.00 | $3.000000 |
+| 01a28f13-ada5-7022-9f46-d1a0f907d966 | 264 | 247 | $0.026532 + 191 unknown | $0.000000 | $0.000107 + unknown | $0.000000 | $3.00 | $3.000000 |
+| 01a28f5a-9028-7776-be37-e1029090f7e0 | 267 | 248 | $0.047849 + 38 unknown | $0.000000 | $0.000193 + unknown | $0.000000 | $3.00 | $3.000000 |
 
 ## Routing changes and their measured effect
 
@@ -125,17 +279,35 @@ From `ledger/routing.jsonl` (changes) and `ledger/model_calls.jsonl` (every mode
 
 | when (UTC epoch) | from | to | reason | before | after |
 |---|---|---|---|---|---|
-| 1797575130.225 | groq | gemini | 429 from groq: on cooldown until 07:51:54 UTC | 18 calls, errors 0/18, mean 1.78 s, list price $0.000582/call, billed $0.000000/call (groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 12) | 16 calls, errors 2/16, mean 1.42 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 5, groq/openai/gpt-oss-120b 7, groq/openai/gpt-oss-20b 4) |
-| 1797577108.298 | groq | gemini | 429 from groq: on cooldown until 09:08:04 UTC | 20 calls, errors 1/20, mean 1.68 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 2, groq/openai/gpt-oss-120b 12, groq/openai/gpt-oss-20b 6) | 7 calls, errors 1/7, mean 1.36 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 1, groq/openai/gpt-oss-20b 3) |
+| 1797575130.225 | groq | gemini | 429 from groq: on cooldown until 07:51:54 UTC | 18 calls, errors 0/18, mean 1.78 s, list price $0.000582/call, billed $0.000000/call (groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 12) | 20 calls, errors 2/20, mean 1.48 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 5, groq/openai/gpt-oss-120b 11, groq/openai/gpt-oss-20b 4) |
+| 1797577108.298 | groq | gemini | 429 from groq: on cooldown until 09:08:04 UTC | 20 calls, errors 1/20, mean 1.68 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 2, groq/openai/gpt-oss-120b 12, groq/openai/gpt-oss-20b 6) | 20 calls, errors 2/20, mean 2.44 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, gemini/gemini-3.5-flash-lite 4, groq/openai/gpt-oss-120b 9, groq/openai/gpt-oss-20b 4) |
+| 1797693546.241 | groq | gemini | 429/quota from groq: on cooldown until 16:59:54 UTC | 20 calls, errors 1/20, mean 1.49 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 13, groq/openai/gpt-oss-20b 4) | 20 calls, errors 2/20, mean 2.98 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 5, gemini/gemini-3.5-flash-lite 8, groq/openai/gpt-oss-120b 5, groq/openai/gpt-oss-20b 2) |
+| 1797693834.043 | groq | gemini | 429/quota from groq: on cooldown until 16:07:06 UTC | 20 calls, errors 1/20, mean 3.14 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, gemini/gemini-3.5-flash-lite 2, groq/openai/gpt-oss-120b 10, groq/openai/gpt-oss-20b 5) | 20 calls, errors 1/20, mean 1.42 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 4, gemini/gemini-3.5-flash-lite 14, groq/openai/gpt-oss-120b 2) |
+| 1797693897.451 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 15:25:57 UTC | 20 calls, errors 1/20, mean 1.43 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, gemini/gemini-3.5-flash-lite 14, groq/openai/gpt-oss-120b 3) | 20 calls, errors 0/20, mean 2.32 s, list price $0.000613/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) |
+| 1797693951.168 | gemini:gemini-3.1-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.1-flash-lite: on cooldown until 15:26:51 UTC | 20 calls, errors 0/20, mean 2.04 s, list price $0.000613/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) | 20 calls, errors 0/20, mean 1.43 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 1, gemini/gemini-3.5-flash-lite 15, gemini/gemini-flash-lite-latest 4) |
+| 1797695765.774 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 15:57:05 UTC | 20 calls, errors 0/20, mean 1.45 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 20) | 20 calls, errors 0/20, mean 1.37 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, gemini/gemini-3.5-flash-lite 17) |
+| 1797696867.277 | groq | gemini | 429/quota from groq: on cooldown until 18:24:03 UTC | 20 calls, errors 0/20, mean 1.87 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, gemini/gemini-3.5-flash-lite 14, groq/openai/gpt-oss-120b 2, groq/openai/gpt-oss-20b 1) | 20 calls, errors 1/20, mean 1.72 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 6, gemini/gemini-3.5-flash-lite 13, groq/openai/gpt-oss-120b 1) |
+| 1797696916.29 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 16:16:16 UTC | 20 calls, errors 1/20, mean 1.61 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 2, gemini/gemini-3.5-flash-lite 14, groq/openai/gpt-oss-120b 3, groq/openai/gpt-oss-20b 1) | 20 calls, errors 1/20, mean 1.89 s, list price unknown, billed $0.000000/call (gemini 1, gemini/gemini-3.1-flash-lite 14, gemini/gemini-3.5-flash-lite 2, gemini/gemini-flash-lite-latest 3) |
+| 1797696945.156 | gemini:gemini-3.1-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.1-flash-lite: on cooldown until 16:16:45 UTC | 20 calls, errors 0/20, mean 1.88 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 14, gemini/gemini-3.5-flash-lite 6) | 20 calls, errors 2/20, mean 3.83 s, list price unknown, billed $0.000000/call (gemini 2, gemini/gemini-3.1-flash-lite 1, gemini/gemini-3.5-flash-lite 7, gemini/gemini-flash-lite-latest 10) |
+| 1797698009.669 | groq | gemini | 429/quota from groq: on cooldown until 18:57:29 UTC | 20 calls, errors 1/20, mean 3.64 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 2, gemini/gemini-3.5-flash-lite 14, groq/openai/gpt-oss-120b 3, groq/openai/gpt-oss-20b 1) | 20 calls, errors 1/20, mean 2.69 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 19, groq/openai/gpt-oss-120b 1) |
+| 1797701575.667 | groq | gemini | 429/quota from groq: on cooldown until 19:13:43 UTC | 20 calls, errors 0/20, mean 2.41 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 19, groq/openai/gpt-oss-120b 1) | 20 calls, errors 4/20, mean 2.25 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 2, gemini/gemini-3.5-flash-lite 9, groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 3) |
+| 1797701928.737 | groq | gemini | 429/quota from groq: on cooldown until 20:17:12 UTC | 20 calls, errors 3/20, mean 2.58 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 2, gemini/gemini-3.5-flash-lite 9, groq/openai/gpt-oss-120b 6, groq/openai/gpt-oss-20b 3) | 20 calls, errors 1/20, mean 1.39 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 17, groq/openai/gpt-oss-120b 3) |
+| 1797702210.91 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:44:30 UTC | 20 calls, errors 0/20, mean 1.65 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 20) | 20 calls, errors 0/20, mean 1.91 s, list price $0.000692/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) |
+| 1797702279.998 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:45:39 UTC | 20 calls, errors 0/20, mean 1.59 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 7, gemini/gemini-3.5-flash-lite 13) | 20 calls, errors 0/20, mean 2.22 s, list price $0.000685/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) |
+| 1797702341.015 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:46:41 UTC | 20 calls, errors 0/20, mean 1.70 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 12, gemini/gemini-3.5-flash-lite 8) | 20 calls, errors 0/20, mean 2.09 s, list price $0.000693/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) |
+| 1797702408.731 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:47:48 UTC | 20 calls, errors 0/20, mean 1.91 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 19, gemini/gemini-3.5-flash-lite 1) | 20 calls, errors 0/20, mean 2.15 s, list price $0.000703/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) |
+| 1797702487.361 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:49:07 UTC | 20 calls, errors 0/20, mean 2.14 s, list price $0.000692/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) | 17 calls, errors 0/17, mean 2.31 s, list price $0.000856/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 15, groq/openai/gpt-oss-20b 2) |
+| 1797702551.286 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:50:11 UTC | 20 calls, errors 0/20, mean 2.09 s, list price $0.000693/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) | 10 calls, errors 0/10, mean 2.59 s, list price $0.000965/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 8, groq/openai/gpt-oss-20b 2) |
+| 1797702660.528 | gemini:gemini-3.5-flash-lite | next gemini model / keywords | 429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:52:00 UTC | 20 calls, errors 0/20, mean 2.12 s, list price $0.000686/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 20) | 4 calls, errors 0/4, mean 3.39 s, list price $0.001394/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 2, groq/openai/gpt-oss-20b 2) |
 
 ## Model calls by purpose
 
 From `ledger/model_calls.jsonl`.
 
-- examiner: 16 calls, errors 0/16, mean 1.71 s, list price $0.000399/call, billed $0.000000/call (groq/openai/gpt-oss-20b 16)
-- intent: 2 calls, errors 0/2, mean 1.44 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 1, groq/openai/gpt-oss-120b 1)
-- mold: 14 calls, errors 2/14, mean 1.58 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 3, groq/openai/gpt-oss-120b 11)
-- plan: 2 calls, errors 0/2, mean 1.21 s, list price unknown, billed $0.000000/call (gemini/gemini-3.5-flash-lite 1, groq/openai/gpt-oss-120b 1)
+- examiner: 41 calls, errors 6/41, mean 2.78 s, list price $0.000975/call, billed $0.000000/call (gemini/gemini-3.1-flash-lite 3, groq/openai/gpt-oss-120b 11, groq/openai/gpt-oss-20b 27)
+- intent: 5 calls, errors 1/5, mean 3.09 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 1, gemini/gemini-3.5-flash-lite 1, groq/openai/gpt-oss-120b 3)
+- mold: 39 calls, errors 3/39, mean 3.02 s, list price unknown, billed $0.000000/call (gemini/gemini-3.1-flash-lite 6, gemini/gemini-3.5-flash-lite 12, groq/openai/gpt-oss-120b 21)
+- plan: 577 calls, errors 4/577, mean 2.11 s, list price unknown, billed $0.000000/call (gemini 2, gemini/gemini-3.1-flash-lite 103, gemini/gemini-3.5-flash-lite 451, gemini/gemini-flash-lite-latest 14, groq/openai/gpt-oss-120b 7)
 
 ## Prices and sources
 

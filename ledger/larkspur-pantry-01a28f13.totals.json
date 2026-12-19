@@ -1,0 +1,140 @@
+{
+ "product_id": "larkspur-pantry-01a28f13",
+ "computed_from": "larkspur-pantry-01a28f13.jsonl",
+ "all": {
+  "entries": 264,
+  "tokens_in": 437056,
+  "tokens_out": 33954,
+  "time_s": 4893.771,
+  "list_price_usd": 0.02653185,
+  "list_price_unknown_entries": 191,
+  "billed_usd": 0.0,
+  "billed_unknown_entries": 0
+ },
+ "per_stage": {
+  "analyse": {
+   "entries": 6,
+   "tokens_in": 6706,
+   "tokens_out": 5705,
+   "time_s": 16.48,
+   "list_price_usd": 0.00522041,
+   "list_price_unknown_entries": 2,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "deliver": {
+   "entries": 247,
+   "tokens_in": 424796,
+   "tokens_out": 15333,
+   "time_s": 4851.811,
+   "list_price_usd": 0.0157175,
+   "list_price_unknown_entries": 189,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "evaluate": {
+   "entries": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 1.104,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "examine": {
+   "entries": 1,
+   "tokens_in": 5242,
+   "tokens_out": 12028,
+   "time_s": 22.953,
+   "list_price_usd": 0.00522122,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "gate": {
+   "entries": 1,
+   "tokens_in": 312,
+   "tokens_out": 888,
+   "time_s": 1.339,
+   "list_price_usd": 0.00037272,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "implement": {
+   "entries": 4,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.084,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "plan": {
+   "entries": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.0,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "release": {
+   "entries": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "time_s": 0.0,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 0,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  }
+ },
+ "per_version": {
+  "1.0.0": {
+   "entries": 150,
+   "tokens_in": 278705,
+   "tokens_out": 16858,
+   "time_s": 979.362,
+   "list_price_usd": 0.02131063,
+   "list_price_unknown_entries": 114,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "1.1.0": {
+   "entries": 114,
+   "tokens_in": 158351,
+   "tokens_out": 17096,
+   "time_s": 3914.409,
+   "list_price_usd": 0.00522122,
+   "list_price_unknown_entries": 77,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  }
+ },
+ "per_change": {
+  "-": {
+   "entries": 151,
+   "tokens_in": 283947,
+   "tokens_out": 28886,
+   "time_s": 1002.315,
+   "list_price_usd": 0.02653185,
+   "list_price_unknown_entries": 114,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  },
+  "larkspur-change-1": {
+   "entries": 113,
+   "tokens_in": 153109,
+   "tokens_out": 5068,
+   "time_s": 3891.456,
+   "list_price_usd": 0.0,
+   "list_price_unknown_entries": 77,
+   "billed_usd": 0.0,
+   "billed_unknown_entries": 0
+  }
+ }
+}

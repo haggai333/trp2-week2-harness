@@ -1,2 +1,20 @@
 {"t": 1797575130.225, "from": "groq", "to": "gemini", "reason": "429 from groq: on cooldown until 07:51:54 UTC", "after_call": 18}
 {"t": 1797577108.298, "from": "groq", "to": "gemini", "reason": "429 from groq: on cooldown until 09:08:04 UTC", "after_call": 27}
+{"t": 1797693546.241, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 16:59:54 UTC", "after_call": 42}
+{"t": 1797693834.043, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 16:07:06 UTC", "after_call": 51}
+{"t": 1797693897.451, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 15:25:57 UTC", "after_call": 70}
+{"t": 1797693951.168, "from": "gemini:gemini-3.1-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.1-flash-lite: on cooldown until 15:26:51 UTC", "after_call": 95}
+{"t": 1797695765.774, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 15:57:05 UTC", "after_call": 292}
+{"t": 1797696867.277, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 18:24:03 UTC", "after_call": 341}
+{"t": 1797696916.29, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 16:16:16 UTC", "after_call": 355}
+{"t": 1797696945.156, "from": "gemini:gemini-3.1-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.1-flash-lite: on cooldown until 16:16:45 UTC", "after_call": 371}
+{"t": 1797698009.669, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 18:57:29 UTC", "after_call": 496}
+{"t": 1797701575.667, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 19:13:43 UTC", "after_call": 568}
+{"t": 1797701928.737, "from": "groq", "to": "gemini", "reason": "429/quota from groq: on cooldown until 20:17:12 UTC", "after_call": 587}
+{"t": 1797702210.91, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:44:30 UTC", "after_call": 620}
+{"t": 1797702279.998, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:45:39 UTC", "after_call": 627}
+{"t": 1797702341.015, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:46:41 UTC", "after_call": 632}
+{"t": 1797702408.731, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:47:48 UTC", "after_call": 639}
+{"t": 1797702487.361, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:49:07 UTC", "after_call": 645}
+{"t": 1797702551.286, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:50:11 UTC", "after_call": 652}
+{"t": 1797702660.528, "from": "gemini:gemini-3.5-flash-lite", "to": "next gemini model / keywords", "reason": "429/quota from gemini:gemini-3.5-flash-lite: on cooldown until 17:52:00 UTC", "after_call": 658}

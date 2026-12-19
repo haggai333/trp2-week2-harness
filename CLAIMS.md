@@ -1,6 +1,6 @@
 # CLAIMS
 
-*Refreshed 19 Dec 2026 after Larkspur Pantry runs 1 (01a28ee5, score 83) and 2 (01a28f13, score 69); run 3 follows.* Each claim names
+*Refreshed 19 Dec 2026 after Larkspur Pantry runs 1 (01a28ee5, score 83) and 2 (01a28f13, score 69); run 3 (01a28f5a) was still open at commit time.* Each claim names
 the file behind it. Known gaps follow, then a note to the client.
 
 ## What we claim
@@ -34,6 +34,11 @@ the file behind it. Known gaps follow, then a note to the client.
   - Run 2: v1.0.0 was released **UNVERIFIED: no rules**: nothing was checked. Its mold had 13 sourced fields but no rule ids (`molds/larkspur-pantry-01a28f13/mold.json`), and the gate counted rules only by id. v1.1.0 again failed its product test (the change rebuild re-read 1.0.0 differently), so after the change the builtin slot served.
   - Fixed before run 3 (`08bcac0`): sourced fields count as rules, a mold with no rules while people answered is refused, and a change order keeps the built 1.0.0. Not yet shown on a live run.
 - **Run 2 lost availability and consistency when the relay connection kept failing** (356 failed relay calls in `logs/harness.log`, against 7 in run 1). Its change order was answered after 27 s against a 10 s window because the reply waited for a failing ack. Re-deliveries with a new request id are decided again instead of returning the recorded decision, which gave 0/4 consistent answers. Neither is fixed yet ([DESIGN_NOTES.md](DESIGN_NOTES.md)).
+- **Run 3 (01a28f5a) was still open when this was committed.**
+  - Its v1.1.0 passed the gate on 9/9 hidden checks (`ledger/gate_larkspur-pantry-01a28f5a.jsonl`). Its v1.0.0 was refused because 10 of 15 rules had no check.
+  - Two workers overlapped for about a minute at 20:35, and about 20 tickets failed when one was stopped at 20:37.
+  - Most deliveries were answered "deferred" while the shop's tools and the relay were failing.
+  - Score not known at commit time ([DESIGN_NOTES.md](DESIGN_NOTES.md)).
 - **Approval decisions were lost across runs** in runs 1 and 2 (approval ids restart at ap_1 every run; our dedupe key did not include the run). Fixed before run 3 (`4ebc3e0`, merged in `08bcac0`).
 - **The Halden product was built offline**, from run 01a27ed8's logged brief, conversation and change order. Recorded model answers were replayed, and the gate used the real hidden checks and a live examiner. It was not built inside a Sim Hours run. Its committed `.factory/issues.json` dates from release time; GitHub has the current issue states (18 of 20 closed).
 - **The Halden mold comes from a discovery that did not finish.** Run 01a27ed8's discovery hung after 26 questions; the bug was fixed 17 Dec. So Sam was never asked about systems, retries, duplicates or idempotency. Those fields are DEFAULT with a reason, and the mold's open questions say discovery did not finish. Answers that came back about a different rule are cited from whoever did state them, or from the policy page.
