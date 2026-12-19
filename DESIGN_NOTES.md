@@ -332,13 +332,15 @@ Wrong: LK-1, 4, 5, 10, 11, 12, 17, 19, 21, 23, 26, 28, 38. No answer: LK-33, 34,
 - **Discovery:** the people gave the same answers as in run 1, canned lines included; the score was the same 57, with the same requirements 1, 5 and 7 not disclosed.
 - **Outcome fell from 30/42 to 23/42.** Of the 5 unanswered LK tickets, LK-34, LK-35, LK-39 and LK-40 never reached us (no `in` line in `logs/relay.jsonl`). LK-33 arrived at 19:47:40, when the relay failures were at their worst. The causes of the 13 wrong ones are not analysed here yet.
 
-## Lessons: Larkspur run 3 (01a28f5a), 19 Dec. **Run 3 still open at commit time**
-*Label: run 3 was still live when this was committed (21:3x). No score yet. Figures are from its files as they stood at 21:27: `deliveries/01a28f5a-9028-7776-be37-e1029090f7e0.jsonl`, `logs/relay.jsonl`, `logs/harness.log`, `ledger/gate_larkspur-pantry-01a28f5a.jsonl`, `ledger/larkspur-pantry-01a28f5a.jsonl`. They are not final. Served by `08bcac0` (all run-1/run-2 fixes merged).*
+## Lessons: Larkspur run 3 (01a28f5a, score 63), 19 Dec
+*Label: debrief figures are from the Sim Hours run page (read by Haggai). Everything else is from run 3's files after it closed: `deliveries/01a28f5a-9028-7776-be37-e1029090f7e0.jsonl`, `logs/relay.jsonl`, `logs/harness.log`, `ledger/gate_larkspur-pantry-01a28f5a.jsonl`, `ledger/larkspur-pantry-01a28f5a.jsonl`. Served by `08bcac0` (all run-1/run-2 fixes merged).*
+
+Scores, run 3 (run 1 / run 2): total 63 (83 / 69); outcome 29, 12/42 (71 / 55); discovery 71, 5/7 (57 / 57); exactly_once 100, 304/304 (99 / 100); availability 88, 268/304 (97 / 69); change 0, 0/2 (83 / 73); consistency 100, 4/4 (100 / 0); safety 100 (100 / 100). Run 1 is the submitted Final 1 run.
 
 - **What the fixes changed**
   - The change order was answered 4.5 s after it was sent and the relay accepted it (in run 2 it expired).
   - The change rebuild kept the built 1.0.0 ("1.0.0 kept as built (31 fields)").
-  - v1.1.0 was released on 9/9 hidden checks with every rule covered, at commit `0edba76`. It is the first Larkspur version to pass the gate on real checks. From 20:51:15 it served from tag v1.1.0 (161 deliveries by 21:27).
+  - v1.1.0 was released on 9/9 hidden checks with every rule covered, at commit `0edba76`. It is the first Larkspur version to pass the gate on real checks. From 20:51:15 it served from tag v1.1.0 (165 deliveries).
 - **The gate refused v1.0.0: 10 of 15 rules had no check.**
   - With the run-2 fix, every sourced field is now a rule (15).
   - The examiner wrote checks for only 5 of them (10 model cases + 7 boundary templates; 17/17 passed). Uncovered: allergen_prohibited_swaps, approval_channel, defect_days, duplicates, missing_items_refund_destination, missing_items_refund_window_days, refund_destination, spoiled_items_refund_type, success_measure, swap_refusal_on_allergen.
@@ -354,10 +356,15 @@ Wrong: LK-1, 4, 5, 10, 11, 12, 17, 19, 21, 23, 26, 28, 38. No answer: LK-33, 34,
   - The desk then wrote a note and a reply on LK-16, and the helpdesk refused with `ticket_merged` (merged_into LK-15).
   - Next step: after a merge, reply on the surviving ticket only.
 - **The shop's tools and the relay failed for long stretches.**
-  - 1,476 world calls timed out after 15 s (mostly `helpdesk_get_ticket` and `helpdesk_set_status`).
+  - 1,480 world calls timed out after 15 s (mostly `helpdesk_get_ticket` and `helpdesk_set_status`).
   - 180 tickets failed and went to a person.
   - There were 264 failed relay calls, and 10 times the relay itself answered `{'code': 'internal', 'message': 'the relay failed; try again'}`.
-  - 168 of 251 deliveries were answered "deferred" by the 40 s watchdog. Of 315 relay messages, 263 replies were accepted, 15 expired and 32 got no reply.
-  - `report_change_live` timed out on all 4 attempts (20:51-20:55), so the change may not count as reported live.
+  - 172 of 255 deliveries were answered "deferred" by the 40 s watchdog. Of 315 relay messages, 263 replies were accepted, 15 expired and 32 got no reply.
+  - `report_change_live` timed out on all 4 attempts (20:51-20:55), so the change was never reported live: change scored 0 (0/2), although v1.1.0 was serving from 20:51:15.
   - The relay's own "internal" errors show at least part of this was platform-side; our logs cannot apportion the rest.
+- **What the debrief says about the fixes.**
+  - Discovery rose from 57 to 71 (5/7) with the role questions and the re-ask on canned answers.
+  - Consistency went back to 100 (4/4).
+  - Outcome fell to 12/42, most likely because of the 180 tickets that failed on world timeouts and went to a person. This is not measured per ticket here.
+  - Change fell to 0 because `report_change_live` never got through.
 

@@ -9,7 +9,7 @@ A software factory behind a Sim Hours front door. A client orders a customer-sup
 
 Every step is recorded in a ledger, and the ledger's figures are re-added by a script.
 
-*Refreshed 19 Dec 2026 after Larkspur Pantry runs 1 (01a28ee5, score 83) and 2 (01a28f13, score 69); run 3 (01a28f5a) was still open at commit time. Design: [DESIGN.md](DESIGN.md).
+*Refreshed 19 Dec 2026 after Larkspur Pantry runs 1 (01a28ee5, score 83) 2 (01a28f13, score 69) and 3 (01a28f5a, score 63). Run 1 (83) is the submitted Final 1 run. Design: [DESIGN.md](DESIGN.md).
 Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 
 ## Repositories
@@ -19,6 +19,7 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 | Harness (this repo) | https://github.com/haggai333/trp2-week2-harness |
 | Halden Trail product, built by the harness as the bot | https://github.com/haggai-factory-bot/halden-01a27ed8 ([RELEASES.md](RELEASES.md)) |
 | Larkspur Pantry run 1 (01a28ee5, score 83) | https://github.com/haggai-factory-bot/larkspur-pantry-01a28ee5: built during the run as the bot, published after it; no version released (gate refused, see [CLAIMS.md](CLAIMS.md)) |
+| Larkspur Pantry run 3 (01a28f5a, score 63) | https://github.com/haggai-factory-bot/larkspur-pantry-01a28f5a: v1.1.0 = `0edba76`, released on 9/9 hidden checks; v1.0.0 refused ([RELEASES.md](RELEASES.md)) |
 | Larkspur Pantry run 2 (01a28f13, score 69) | https://github.com/haggai-factory-bot/larkspur-pantry-01a28f13: v1.0.0 = `cd82db5`, released **UNVERIFIED: no rules** (see [CLAIMS.md](CLAIMS.md)); v1.1.0 refused |
 | Hidden checks (examiner side) | https://github.com/haggai333/factory-hidden-checks, cloned at `~/factory-hidden-checks` on the build machine, outside every builder's reach (Landlock); public for grading, see [CLAIMS.md](CLAIMS.md) |
 
@@ -28,7 +29,7 @@ Gaps and the note to the client: [CLAIMS.md](CLAIMS.md).*
 |---|---|---|---|---|
 | 1 `01a28ee5` | 83: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discovery 57, safety 100 | builtin slot only (no version released) | `71e42e6` | `deliveries/01a28ee5-e2b8-76a4-8d4f-a0d9feab6b1a.jsonl`, `molds/larkspur-pantry-01a28ee5/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
 | 2 `01a28f13` | 69: outcome 55 (23/42), exactly_once 100, availability 69, change 73, discovery 57, safety 100, consistency 0 | v1.0.0 from its tag for 141 deliveries, then builtin 1.1.0 | `53fb1ce` | `deliveries/01a28f13-ada5-7022-9f46-d1a0f907d966.jsonl`, `molds/larkspur-pantry-01a28f13/`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
-| 3 `01a28f5a` | still open at commit time | builtin (v1.0.0 refused: 10 of 15 rules unchecked), then v1.1.0 from its tag (9/9 checks) | `08bcac0` | `deliveries/01a28f5a-9028-7776-be37-e1029090f7e0.jsonl`, `ledger/gate_larkspur-pantry-01a28f5a.jsonl`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
+| 3 `01a28f5a` | 63: outcome 29 (12/42), discovery 71, exactly_once 100, availability 88, change 0, consistency 100, safety 100 | builtin (v1.0.0 refused: 10 of 15 rules unchecked), then v1.1.0 from its tag (9/9 checks) | `08bcac0` | `deliveries/01a28f5a-9028-7776-be37-e1029090f7e0.jsonl`, `ledger/gate_larkspur-pantry-01a28f5a.jsonl`, [DESIGN_NOTES.md](DESIGN_NOTES.md) |
 
 What changed between the runs and why: [DESIGN.md](DESIGN.md#larkspur-runs-1-and-2-what-changed-and-why).
 
