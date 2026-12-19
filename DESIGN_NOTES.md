@@ -292,3 +292,5 @@ Scores: outcome 71 (30/42), exactly_once 99, availability 97, change 83, discove
 - **Fix 3:** a rule cited by its sentence is mapped to the one mold field whose quote it is (4+ words; LK-32).
 - **Fix 4:** the watchdog answers at 40 s.
 - **Fix 5:** role questions, plus one re-ask in other words when an answer is a canned line. The re-ask counts against the 60-question limit.
+- **Why v1.1.0 was refused in both runs.** It was "1 failed" on `test_policy_file_matches_mold[1.0.0]`. The change-order rebuild re-extracted 1.0.0 from scratch, and the model read `full_refund_days` as 30, against the 7 that was built and committed (product repos: 142cf8b → fb8ea54 in run 1, b070620 → 46cc24c in run 2). The committed `policy/1.0.0.json` therefore no longer matched the mold.
+  - Fix: when a change order arrives, `build_mold(frozen=…)` keeps the built 1.0.0 as it is (same run only) and extracts only the change order.

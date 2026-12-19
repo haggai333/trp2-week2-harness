@@ -18,6 +18,7 @@ check_mold re-verifies every citation from the files.
 """
 from __future__ import annotations
 
+import copy
 import json, logging, re, time
 from dataclasses import fields as dc_fields
 from pathlib import Path
@@ -504,40 +505,52 @@ def apply_shop_config(fields: dict, shop: str, open_q: list) -> None:
 
 async def build_mold(product_id: str, run_id: str, conversation: Path, brief: Path | None = None,
                      change_order: Path | None = None, order: Path | None = None, ask_model=None,
-                     shop: str = "") -> dict:
-    """ask_model(system, user) -> (json, meta). Default: harness.llm.json_chat (Groq, then Gemini)."""
+                     shop: str = "", frozen: dict | None = None) -> dict:
+    """ask_model(system, user) -> (json, meta). Default: harness.llm.json_chat (Groq, then Gemini).
+    frozen: the mold already built for this product. Its 1.0.0 is kept as it is (not extracted again) when a change
+    order arrives: re-extracting moved full_refund_days 7 -> 30 in BOTH Larkspur runs, so the committed
+    policy/1.0.0.json no longer matched the mold and v1.1.0 failed its own product test."""
     if ask_model is None:
         from .llm import json_chat as ask_model
     src = Sources(conversation, brief, change_order)
     open_q: list = []
     rejected: list = []
     extracted_by: list = []
-    for r in src.rows:   # the harness's own gap / cut notes from discovery
-        if r.get("persona_id") == "harness" and r.get("topic") in ("gap", "cut"):
-            open_q.append({"field": None, "question": r.get("note"),
-                           "source": f"conversation:{src.conv_file}#L{r['_line']}"})
-    if not any(r.get("persona_id") == "harness" and r.get("topic") == "summary" for r in src.rows):
-        open_q.append({"field": None, "source": f"conversation:{src.conv_file}",
-                       "question": f"discovery did not finish (no summary line; {len(src.asked_lines())} answers logged)"})
     system = SYSTEM.replace("%CODE%", "\n".join(f"  {n} ({t}): {d}" for n, t, d, _v, _w in CODE_FIELDS)) \
                    .replace("%VOCAB%", ", ".join(VOCABULARY))
-    # policy pages first, then people in the order asked, then the brief (people are re-cited first by accept())
-    v1_ids = [i for i in src.by_id if src.by_id[i]["kind"] == "policy"] + \
-             [i for i in src.by_id if src.by_id[i]["kind"] == "person"] + [i for i in src.by_id if i == "B1"]
-    table = sentence_table(src, v1_ids)
-    v1, not_rules, unanswered = await extract(src, ask_model, system, table, "1.0.0", extracted_by, rejected, open_q)
-    # discovery says which code fields each question was asked for: a field asked for and not stated gets a DEFAULT
-    # whose reason names those lines (first, so it wins over the model's own unanswered list)
-    asked_for: dict[str, list[str]] = {}
-    for r in src.rows:
-        if r.get("persona_id") not in NOT_PEOPLE and isinstance(r.get("fields"), list):
-            for f in r["fields"]:
-                asked_for.setdefault(str(f), []).append(f"L{r['_line']}")
-    unanswered = [{"name": n, "asked_lines": ls} for n, ls in asked_for.items()] + unanswered
-    await _fill_code(src, ask_model, system, table, v1, CODE_NAMES, rejected, extracted_by, "1.0.0")
-    _resolve_defaults(v1, unanswered, open_q)
-    apply_shop_config(v1, shop, open_q)
-    v1 = {k: v1[k] for k in CODE_NAMES} | {k: v for k, v in sorted(v1.items()) if k not in CODE_NAMES}
+    old = ((frozen or {}).get("versions") or {}).get("1.0.0")
+    if old and old.get("fields") and src.change is not None:
+        v1 = copy.deepcopy(old["fields"])
+        open_q = list(frozen.get("open_questions") or [])
+        rejected = list(frozen.get("rejected_proposals") or [])
+        extracted_by = list(frozen.get("extracted_by") or [])
+        not_rules = list(frozen.get("not_rules") or [])
+        log.info("MOLD %s: 1.0.0 kept as built (%d fields); only the change order is extracted", product_id, len(v1))
+    else:
+        for r in src.rows:   # the harness's own gap / cut notes from discovery
+            if r.get("persona_id") == "harness" and r.get("topic") in ("gap", "cut"):
+                open_q.append({"field": None, "question": r.get("note"),
+                               "source": f"conversation:{src.conv_file}#L{r['_line']}"})
+        if not any(r.get("persona_id") == "harness" and r.get("topic") == "summary" for r in src.rows):
+            open_q.append({"field": None, "source": f"conversation:{src.conv_file}",
+                           "question": f"discovery did not finish (no summary line; {len(src.asked_lines())} answers logged)"})
+        # policy pages first, then people in the order asked, then the brief (people are re-cited first by accept())
+        v1_ids = [i for i in src.by_id if src.by_id[i]["kind"] == "policy"] + \
+                 [i for i in src.by_id if src.by_id[i]["kind"] == "person"] + [i for i in src.by_id if i == "B1"]
+        table = sentence_table(src, v1_ids)
+        v1, not_rules, unanswered = await extract(src, ask_model, system, table, "1.0.0", extracted_by, rejected, open_q)
+        # discovery says which code fields each question was asked for: a field asked for and not stated gets a DEFAULT
+        # whose reason names those lines (first, so it wins over the model's own unanswered list)
+        asked_for: dict[str, list[str]] = {}
+        for r in src.rows:
+            if r.get("persona_id") not in NOT_PEOPLE and isinstance(r.get("fields"), list):
+                for f in r["fields"]:
+                    asked_for.setdefault(str(f), []).append(f"L{r['_line']}")
+        unanswered = [{"name": n, "asked_lines": ls} for n, ls in asked_for.items()] + unanswered
+        await _fill_code(src, ask_model, system, table, v1, CODE_NAMES, rejected, extracted_by, "1.0.0")
+        _resolve_defaults(v1, unanswered, open_q)
+        apply_shop_config(v1, shop, open_q)
+    v1 = {k: v1[k] for k in CODE_NAMES if k in v1} | {k: v for k, v in sorted(v1.items()) if k not in CODE_NAMES}
     mold = {"mold_format": 2, "shop": shop, "product_id": product_id, "run_id": run_id,
             "built_from": {"brief": src.by_id.get("B1", {}).get("source", "").removeprefix("brief:") or None,
                            "conversation": src.conv_file, "order": _rel(order) if order else None,

@@ -29,7 +29,7 @@ function names are the places to check each statement; decisions D1-D17 with the
   - A model reads the policy pages, every answer and the brief one sentence at a time, and proposes fields.
   - Code accepts a field only if its quote is on the cited line and its value is in the quote, so a model cannot invent a value.
   - Fields the code needs but no source states become `DEFAULT`, with a reason. When a question was asked for a field and no answer stated it, the reason names that line.
-  - A change order becomes version 1.1.0, which inherits 1.0.0.
+  - A change order becomes version 1.1.0, which inherits 1.0.0. The built 1.0.0 is kept as it is; only the change order is extracted (`build_mold(frozen=…)`).
   - Output: `molds/<product>/mold.yaml`.
 
 ## 3. Stages, ledger and routing

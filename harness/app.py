@@ -501,10 +501,17 @@ class App:
                 log.error("MOLD NOT BUILT for %s: no conversation log %s", pid, conv.name)
                 return None
             opt = lambda q: q if q.exists() else None   # noqa: E731
+            prior = config.MOLDS / pid / "mold.json"
+            try:
+                frozen = json.loads(prior.read_text()) if prior.exists() else None
+            except ValueError:
+                frozen = None
+            if frozen and frozen.get("run_id") != run_id:
+                frozen = None
             m = await M.build_mold(pid, run_id, conv, opt(config.DOCS / f"brief_{run_id}.json"),
                                    opt(config.DOCS / f"change_order_{run_id}.json"),
                                    opt(config.DOCS / f"order_{run_id}.json"), ask_model=ask_model,
-                                   shop=p.get("shop") or "")
+                                   shop=p.get("shop") or "", frozen=frozen)
             errs = M.check_mold(m)
             if errs:
                 log.error("MOLD CHECK %s: %s", pid, errs)
