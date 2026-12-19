@@ -223,8 +223,9 @@ Facts from the Sim Hours scenario preview, and where the code follows them:
   - `mold.money_in_quote` reads "€300.00", "300 euro", "$1,200.50" and "75 cents", and "or more" means at or above.
   - Replay: `tests/replay_money.py` and `tests/test_money_lines.py`, fixture `tests/data/replay_01a28ee5.json` built by `scripts/replay_fixture.py` from the run's logs.
 * **Cost of the fix in the replay:** 21 of the 41 money tickets go to a person, 15 of them because their orders have no lines. That is safe but costs score. LK-11 (5500 cents already refunded by the world, not by us) now goes to a person; live it paid 400.
-* **Not fixed yet:**
-  - LK-23 (spoiled fish, photo) got a refund where the mold says store credit; the validator does not check refund vs credit per rule.
-  - `orders_get_subscription` was called with `{}` on every ticket (172 calls, all invalid_args, when these notes were written): the desk had no `subscription_id` to give it.
-  - The hidden-checks runner (separate repo) builds order facts without lines, so the line rules are tested only in this repo's tests until its case format gains lines.
+* **Follow-ups on `fix/money-lines`:**
+  - **Credit rules:** a refund citing a rule whose resolution is store credit (e.g. `spoiled_item_resolution` = "store credit") is refused, so LK-23 now goes to a person instead of being refunded.
+  - **Subscription lookup:** `orders_get_subscription`'s real schema requires `subscription_id`. It was called with `{}` 172 times, all invalid_args, because no ticket or order carried a subscription id and `customer` is not an argument. It is now built from the schema and skipped when no id is known.
+  - **Orders without lines:** they get one meal line only from an EXPLICIT per-meal price (a subscription field, a box price plus meals per box, or a policy-page sentence we read), with its source recorded. Run 01a28ee5 had no such data: there was no subscription answer, and its two policy pages (allergens, changes) state no prices. So in the replay all 15 no-line refunds still go to a person.
+* **Not fixed yet:** the hidden-checks runner (separate repo) builds order facts without lines, so the line rules are tested only in this repo's tests until its case format gains lines.
 * **"Model cost: 20 calls (20 failed)" on the run page:** we asked exactly 20 `ask_person` questions, and 16 of the 20 answers were generic stock lines. Our own 110 model calls went straight to Groq/Gemini (`ledger/model_calls.jsonl`; 109 ok). This is most likely Sim Hours' persona model failing and falling back to scripted lines; our logs cannot confirm it.

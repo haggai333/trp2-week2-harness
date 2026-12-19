@@ -125,6 +125,53 @@ def order_lines(order) -> list[dict]:
     return out
 
 
+PER_MEAL_KEYS = ("price_per_meal", "per_meal_price", "meal_price", "price_each_meal", "unit_price_per_meal")
+BOX_PRICE_KEYS = ("box_price", "price_per_box", "box_total", "plan_price")
+MEALS_PER_BOX_KEYS = ("meals_per_box", "meals_in_box", "box_size", "meal_count", "meals_count")
+_PER_MEAL_TEXT = re.compile(r"(?:per|each|a|every) meal|meals? (?:cost|costs|are|is) ", re.I)
+
+
+def per_meal_price(subscriptions: dict, policy_pages: dict) -> tuple[int | None, str]:
+    """An EXPLICIT per-meal price, or a box price plus meals per box, from the subscription answer or a policy page we
+    read. Returns (cents, where it came from) or (None, why not). Never guessed: no explicit price -> None."""
+    for sid, sub in (subscriptions or {}).items():
+        if not isinstance(sub, dict):
+            continue
+        k, v = _first(sub, *PER_MEAL_KEYS)
+        c = _cents(v, k)
+        if c:
+            return c, f"subscription {sid}: {k}={v!r}"
+        kb, vb = _first(sub, *BOX_PRICE_KEYS)
+        box = _cents(vb, kb)
+        km = next((x for x in MEALS_PER_BOX_KEYS if isinstance(sub.get(x), int) and sub.get(x) > 0), None)
+        if km is None and isinstance(sub.get("meals"), int) and sub["meals"] > 0:
+            km = "meals"
+        if box and km and box % sub[km] == 0:
+            return box // sub[km], f"subscription {sid}: {kb}={vb!r} / {km}={sub[km]}"
+    from .mold import money_in_quote
+    for page, text in (policy_pages or {}).items():
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
+            amounts = money_in_quote(sent)
+            if len(amounts) == 1 and _PER_MEAL_TEXT.search(sent):
+                return next(iter(amounts)), f"policy page {page}: \"{sent.strip()[:200]}\""
+    return None, "no explicit per-meal price in the subscription or the policy pages read"
+
+
+def meal_line(order_total: int | None, price: int, source: str) -> dict:
+    """The one line an order without lines gets when a per-meal price is known: as many meals as the total allows."""
+    qty = max(1, (order_total or price) // price)
+    return {"line_id": "meal", "item": "meal", "kind": "meal", "unit_cents": price, "qty": qty,
+            "total_cents": price * qty, "paid_out_cents": 0, "fee": False, "price_source": source}
+
+
+CREDIT_ONLY = re.compile(r"\b(store )?credit\b", re.I)
+
+
+def credit_only(rule_text: str) -> bool:
+    """A rule whose resolution is store credit (and says nothing of a refund): a refund under it is refused."""
+    return bool(CREDIT_ONLY.search(rule_text or "")) and not re.search(r"\brefund", rule_text or "", re.I)
+
+
 def _words(s: str) -> set[str]:
     return {w.rstrip("s") for w in re.findall(r"[a-z]+", (s or "").lower()) if len(w) > 2}
 
@@ -158,6 +205,7 @@ class Act:
     subscription_id: str = ""
     week: str = ""
     address: object = None
+    price_source: str = ""                         # where the line price came from (order line / subscription / policy)
     args: dict = field(default_factory=dict)       # final canonical args for the world call (no idempotency key)
     target: str = ""                               # what the idempotency key is about
 
@@ -253,6 +301,10 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
             continue
         extra = a.get("args") if isinstance(a.get("args"), dict) else {}
         props = (schema or {}).get("properties") or {}
+        if t == "refund" and credit_only((ctx.get("rule_texts") or {}).get(rule, "")):
+            problems.append(f"action {i} (refund): rule {rule!r} gives store credit, not a refund "
+                            f"({(ctx.get('rule_texts') or {}).get(rule, '')[:120]!r}); use a credit")
+            continue
         if t in MONEY:
             amt = _int(a.get("amount_cents"))
             oid = str(a.get("order_id") or "")
@@ -277,8 +329,9 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
             else:
                 lines = o.get("lines") or []
                 if not lines:
-                    problems.append(f"action {i} ({t}): order {oid} has no order lines, so no item price can be checked; "
-                                    f"a person decides")
+                    problems.append(f"action {i} ({t}): order {oid} has no order lines and "
+                                    f"{o.get('no_price') or 'no explicit per-meal price'}, so no item price can be "
+                                    f"checked; a person decides")
                     continue
                 lid = str(a.get("line_id") or "")
                 ln = next((x for x in lines if x["line_id"] == lid), None) if lid else None
@@ -306,6 +359,7 @@ def validate(plan: dict, facts: dict, ctx: dict) -> Checked:
                                     f"paid out = {line_left})")
                     continue
                 act.amount_cents, act.order_id, act.line_id = amt, oid, ln["line_id"]
+                act.price_source = ln.get("price_source") or f"order {oid} line {ln['line_id']}"
                 act.target = f"{oid}:{ln['line_id']}"
                 act.args = {"order_id": oid, "amount_cents": amt, "reason": f"{rule}: {act.reason}"[:300],
                             "line_id": ln["line_id"]}
@@ -528,7 +582,15 @@ def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = N
             citable.add(str(x["rule"]))
         src = "default: " + str(x.get("reason") or "") if x.get("source") == "DEFAULT" else f"\"{x.get('quote', '')}\""
         rules_view.append(f"- {n} = {json.dumps(x.get('value'))} [{x.get('rule') or '-'}] {src}"[:400])
+    rule_texts = {}
+    for n, x in f.items():
+        v = x.get("value")
+        txt = v if isinstance(v, str) and v.strip() else str(x.get("quote") or "")
+        rule_texts[n] = txt
+        if x.get("rule"):
+            rule_texts.setdefault(str(x["rule"]), txt)
     for r in rules or []:
+        rule_texts.setdefault(str(r["id"]), str(r.get("text") or ""))
         citable.add(str(r["id"]))
         rules_view.append(f"- {r['id']}: {r['text']}"[:600])
     tzname = tz_name or val("shop_timezone")
@@ -538,7 +600,7 @@ def context(mold: dict, version: str, rules: list[dict], tz_name: str | None = N
         tz = None
     limit = val("approval_limit_cents")
     lq = str((f.get("approval_limit_cents") or {}).get("quote") or "")
-    return {"approval_inclusive": bool(AT_OR_ABOVE.search(lq)),"rules_view": rules_view, "rules": citable, "tz": tz,
+    return {"approval_inclusive": bool(AT_OR_ABOVE.search(lq)), "rule_texts": rule_texts, "rules_view": rules_view, "rules": citable, "tz": tz,
             "approval_limit_cents": int(limit) if isinstance(limit, int) and not isinstance(limit, bool) else 0,
             "approval_channel": (str(val("approval_channel")).lstrip("#") if val("approval_channel") else None),
             "signature": val("reply_signature")}
@@ -558,5 +620,5 @@ def week_of(d) -> str | None:
     return iso_week(dd) if dd else None
 
 
-__all__ = ["order_lines", "infer_line", "WHOLE_ORDER", "ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
+__all__ = ["per_meal_price", "meal_line", "credit_only", "order_lines", "infer_line", "WHOLE_ORDER", "ALLOWED", "Act", "Checked", "validate", "context", "effect_key", "resolve_fields", "prompt", "parse_cutoffs", "looks_like_instructions", "week_of",
            "MONEY", "SUBSCRIPTION", "EFFECTS", "timedelta", "datetime"]

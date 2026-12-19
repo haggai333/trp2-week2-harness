@@ -159,3 +159,61 @@ def test_replay_of_run_01a28ee5_fixes_the_nine_wrong_money_moves():
         assert rows[tid]["new_paid_cents"] == cents, (tid, rows[tid])
     live = sum(rows[t]["live_paid_cents"] for t in WRONG_LIVE)
     assert live == 7396 + 2818 + 7396 + 2662 + 7240 + 7084 + 2506 + 5900 + 1250
+
+
+# ---------------------------------------------------------------------------------------------- 20 Dec follow-ups
+# the exact orders_get_subscription schema from tools/list in run 01a28ee5 (docs/world_tools_01a28ee5-...json)
+SUB_SCHEMA = {"properties": {"subscription_id": {"type": "string", "minLength": 1, "maxLength": 200}},
+              "required": ["subscription_id"], "type": "object", "additionalProperties": False}
+
+
+def test_subscription_lookup_uses_the_real_schema_and_is_skipped_without_an_id():
+    t = ("orders_get_subscription", SUB_SCHEMA)
+    assert G.subscription_args(t, "SUB-9", "cust-1") == {"subscription_id": "SUB-9"}
+    assert G.subscription_args(t, None, "cust-1") is None          # the run sent {} here 172 times
+    assert G.subscription_args((None, {}), "SUB-9", "c") is None   # no such tool
+
+
+def lineless(sub=None, pages=None, text="One meal was missing from my box."):
+    f = facts(LMO, text=text)
+    f["raw_subscriptions"] = sub or {}
+    f["orders"]["O"]["paid_cents"] = 7396
+    G.price_lineless(f, pages or {})
+    return f
+
+
+def test_no_line_order_with_an_explicit_per_meal_price_refunds_one_meal_and_records_the_source():
+    f = lineless(sub={"SUB-1": {"customer": "cust-LM8", "meal_price": "12.50"}})
+    c = P.validate(refund(1250), f, ctx())
+    assert not c.problems and c.money_cents == 1250
+    assert c.actions[0].price_source == "subscription SUB-1: meal_price='12.50'"
+    f = lineless(sub={"SUB-1": {"box_price": 5000, "meals_per_box": 4}})
+    assert P.validate(refund(2500), f, ctx()).actions[0].price_source.endswith("box_price=5000 / meals_per_box=4")
+    f = lineless(pages={"prices": "Prices. Each meal costs €12.50 in every plan."})
+    c = P.validate(refund(1250), f, ctx())
+    assert not c.problems and c.actions[0].price_source.startswith('policy page prices: "Each meal costs €12.50')
+    c = P.validate(refund(7396), lineless(sub={"S": {"meal_price": "12.50"}}), ctx())   # whole order: not meals
+    assert c.hand_to_person
+
+
+def test_no_line_order_without_an_explicit_price_still_goes_to_a_person():
+    for sub, pages in [({}, {}), ({"S": {"status": "active", "meals": [{"name": "curry"}]}}, {}),
+                       ({}, {"changes": "Missing or damaged items are refunded to your card; contact us within 7 days."})]:
+        c = P.validate(refund(1250), lineless(sub, pages), ctx())
+        assert c.hand_to_person and any("no explicit per-meal price" in p for p in c.problems), c.problems
+
+
+def test_a_rule_that_gives_store_credit_refuses_a_refund():
+    cx = {**ctx(), "rules": {"spoiled_item_resolution", "R3"},
+          "rule_texts": {"spoiled_item_resolution": "store credit", "R3": "Missing items are refunded to the card"}}
+    plan = {"actions": [{"type": "refund", "rule": "spoiled_item_resolution", "order_id": "O", "line_id": "meal",
+                         "amount_cents": 1250}], "reply": "x", "status": "solved"}
+    c = P.validate(plan, facts(LKO, text="Spoiled fish, photo attached."), cx)
+    assert c.hand_to_person and any("gives store credit, not a refund" in p for p in c.problems)
+    plan["actions"][0]["type"] = "credit"
+    assert not P.validate(plan, facts(LKO, text="Spoiled fish, photo attached."), cx).problems
+    assert P.credit_only("store credit") and not P.credit_only("Missing items are refunded to the card")
+
+
+def test_replay_lk23_spoiled_refund_is_now_refused():
+    assert asyncio.run(replay())["LK-23"]["new_paid_cents"] == 0

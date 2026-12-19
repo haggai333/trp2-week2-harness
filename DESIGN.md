@@ -55,7 +55,8 @@ function names are the places to check each statement; decisions D1-D17 with the
   - Any other shop uses the generic engine. A model proposes a plan from a fixed list of actions, each citing a mold rule, and `plan.validate()` checks it before anything runs:
     - the order or subscription belongs to this customer;
     - money is whole cents, names one order line, and is no more than that line's price x quantity minus what was already paid out on it (and no more than paid minus refunded on the order);
-    - no order lines, a fee line, a customer asking for the whole box or saying it never arrived: a person (amounts a customer names are claims, not facts);
+    - an order without lines is priced only from an explicit per-meal price (subscription or a policy page we read; the source is recorded), else a person; a fee line, a customer asking for the whole box or saying it never arrived: a person (amounts a customer names are claims, not facts);
+    - a refund under a rule whose resolution is store credit is refused;
     - the same line already has money on an earlier ticket: the ticket is merged into that one and nothing is paid; money keys are order + line + action;
     - above the mold's approval limit ("or more": at the limit too), one approval request first;
     - cutoffs are compared with the virtual time in the shop's time zone (Larkspur: Europe/Dublin, from config);

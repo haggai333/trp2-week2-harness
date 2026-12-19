@@ -111,8 +111,9 @@ async def gather(w, ticket_id: str, now: datetime, tz) -> dict:
     subs, raw_subs = {}, {}
     sid = tk.get("subscription_id") or next((o.get("subscription_id") for o in raw_orders.values()
                                               if isinstance(o, dict) and o.get("subscription_id")), None)
-    if w.resolve("app", "get_subscription") and (sid or cust):
-        r = await _try(w, "get_subscription", {"subscription_id": sid} if sid else {"customer": cust})
+    sargs = subscription_args(w.schema("app", "get_subscription"), sid, cust)
+    if sargs is not None:
+        r = await _try(w, "get_subscription", sargs)
         for s in _items(r or {}, "subscriptions", "items") or ([r.get("subscription", r)] if isinstance(r, dict) else []):
             if isinstance(s, dict) and _id(s, "subscription_id", "id"):
                 subs[_id(s, "subscription_id", "id")] = {"customer_id": _cust(s) or cust}
@@ -123,6 +124,50 @@ async def gather(w, ticket_id: str, now: datetime, tz) -> dict:
     return {"ticket_id": ticket_id, "customer_id": cust, "text": text or "", "now": now, "orders": orders,
             "subscriptions": subs, "cutoffs": cutoffs, "raw_orders": raw_orders, "raw_subscriptions": raw_subs,
             "ticket": {k: v for k, v in tk.items() if k not in ("text", "body")}}
+
+
+def subscription_args(tool_schema: tuple, sid, cust) -> dict | None:
+    """Arguments for the subscription lookup from the tool's REAL schema, or None when a required one is unknown (then
+    it is not called: run 01a28ee5 sent {} 172 times, because the schema requires subscription_id and the ticket and
+    order gave none, and `customer` is not one of its arguments)."""
+    tool, schema = tool_schema if isinstance(tool_schema, tuple) else (None, {})
+    if not tool:
+        return None
+    props, req = (schema or {}).get("properties") or {}, (schema or {}).get("required") or []
+    have = {"subscription_id": sid, "sub_id": sid, "customer": cust, "customer_id": cust}
+    args = {k: str(have[k]) for k in props if have.get(k)}
+    if not props and (sid or cust):            # no schema to go by: the id we have
+        args = {"subscription_id": str(sid)} if sid else {"customer": str(cust)}
+    if not args or any(r not in args for r in req):
+        return None
+    return args
+
+
+def policy_pages(mold: dict | None) -> dict:
+    """Policy pages read during discovery (the mold's conversation, persona "policy"): {page: text}."""
+    conv = ((mold or {}).get("built_from") or {}).get("conversation")
+    path = config.ROOT / conv if conv else None
+    if not path or not path.exists():
+        return {}
+    from .mold import load_conversation
+    out = {}
+    for r in load_conversation(path):
+        if r.get("persona_id") == "policy":
+            out[str(r.get("topic") or r.get("question") or len(out))] = r.get("_text") or ""
+    return out
+
+
+def price_lineless(f: dict, pages: dict) -> None:
+    """Orders without lines get ONE meal line when an explicit per-meal price is known (subscription or a policy page
+    we read); its source is kept on the line. No explicit price -> no line (the validator sends money to a person)."""
+    for oid, o in (f.get("orders") or {}).items():
+        if o.get("lines"):
+            continue
+        price, src = P.per_meal_price(f.get("raw_subscriptions") or {}, pages)
+        if price:
+            o["lines"] = [P.meal_line(o.get("paid_cents"), price, src)]
+        else:
+            o["no_price"] = src
 
 
 def _tzd(v, tz):
@@ -215,6 +260,7 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
         now = parse_aware(virtual_now) or datetime.now(timezone.utc)
         f = await gather(w, ticket_id, now, ctx["tz"])
         add_claims(f, store)
+        price_lineless(f, policy_pages(mold))
         tools_view = {t: {"tool": s[0], "properties": sorted(((s[1] or {}).get("properties") or {})),
                           "required": (s[1] or {}).get("required") or []}
                       for t, s in ctx["schemas"].items() if s[0]}
@@ -229,7 +275,8 @@ async def handle_ticket_generic(w, store, *, ticket_id: str, product: dict, vers
         c = validate(plan, f, ctx)
         info.update(rules=sorted({a.rule for a in c.actions if a.rule}), amount_cents=c.money_cents,
                     ticket_status=c.status, plan_problems=c.problems, injection=c.injection,
-                    plan_actions=[a.type for a in c.actions])
+                    plan_actions=[a.type for a in c.actions],
+                    price_sources=[a.price_source for a in c.actions if a.type in MONEY])
         if c.problems:
             log.warning("PLAN REJECTED %s: %s", ticket_id, c.problems)
         if c.duplicate_of:
